@@ -5,37 +5,20 @@
         <div class="pos_head">
           <span>{{ route.meta.title }}</span>
           <span class="pos_head_tip">
-            层级：项目区 → 标段 → 工程量。图片地址由 <code>@/api/file.js</code> 的 getFileUrl 生成
+            层级：标段 → 工程量。图片地址由 <code>@/api/file.js</code> 的 getFileUrl 生成
             （<code>/file/download?fileName=</code>），前端不再出现服务器 IP。
           </span>
         </div>
       </template>
 
-      <!-- 级联筛选：项目区 -> 标段 -> 工程类型 -->
+      <!-- 筛选：标段 -> 工程类型 -->
       <el-form class="pos_filter" inline @submit.prevent="loadList">
-        <el-form-item label="项目区">
-          <el-select
-            v-model="query.projectId"
-            placeholder="全部项目区"
-            clearable
-            style="width: 200px"
-            @change="handleProjectChange"
-          >
-            <el-option
-              v-for="item in projectList"
-              :key="item.id"
-              :label="item.projectName"
-              :value="item.id"
-            />
-          </el-select>
-        </el-form-item>
-
         <el-form-item label="标段">
           <el-select
             v-model="query.tenderId"
             placeholder="全部标段"
             clearable
-            :disabled="!query.projectId"
+            no-data-text="暂无标段"
             style="width: 160px"
             @change="handleTenderChange"
           >
@@ -68,16 +51,10 @@
       <div v-loading="loading" class="pos_body">
         <el-empty v-if="!tree.length && !loading" description="暂无定位图片数据" />
 
-        <section v-for="project in tree" :key="project.id" class="pos_project">
-          <div class="pos_project_head">
-            <el-icon><OfficeBuilding /></el-icon>
-            <span>{{ project.projectName }}</span>
-          </div>
+        <section v-for="tender in flatTenders" :key="tender.tenderId" class="pos_project">
+          <div class="pos_tender_head">标段：{{ tender.tenderName }}</div>
 
-          <div v-for="tender in project.tendersVoList || []" :key="`${project.id}-${tender.tenderId}`" class="pos_tender">
-            <div class="pos_tender_head">标段：{{ tender.tenderName }}</div>
-
-            <el-table :data="tender.projectTypePositionList || []" border size="small">
+          <el-table :data="tender.projectTypePositionList || []" border size="small">
               <el-table-column prop="name" label="工程量" min-width="140" show-overflow-tooltip>
                 <template #default="{ row }">{{ row.name || '--' }}</template>
               </el-table-column>
@@ -87,6 +64,11 @@
               <el-table-column label="类型" width="90" align="center">
                 <template #default="{ row }">
                   <el-tag size="small" type="info">{{ typeNameOf(row) }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="经纬度" min-width="160">
+                <template #default="{ row }">
+                  <span class="pos_coord">{{ coordOf(row) }}</span>
                 </template>
               </el-table-column>
               <el-table-column label="已上传定位图片" min-width="260">
@@ -113,13 +95,12 @@
               </el-table-column>
               <el-table-column label="操作" width="110" align="center">
                 <template #default="{ row }">
-                  <el-button type="primary" link @click="openUpload(project, tender, row)">
+                  <el-button type="primary" link @click="openUpload(tender, row)">
                     {{ iconsOf(row).length ? '添加图片' : '上传' }}
                   </el-button>
                 </template>
               </el-table-column>
-            </el-table>
-          </div>
+          </el-table>
         </section>
       </div>
     </el-card>
@@ -136,22 +117,18 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { OfficeBuilding } from '@element-plus/icons-vue';
 import { getAllProjectType, getProjectTypeByTenderId, getPositionIconList } from '@/api/projectType';
-import { getProjectList } from '@/api/project';
-import { getTendersList } from '@/api/tender';
+import { loadTenders, projectIdOf } from '@/utils/scope';
 import { getFileUrl } from '@/api/file';
 import PositionIconDialog from './PositionIconDialog.vue';
 
 const route = useRoute();
 
 const query = reactive({
-  projectId: '',
   tenderId: '',
   type: '',
 });
 
-const projectList = ref([]);
 const tenderList = ref([]);
 const typeMap = ref({});
 const tenderTypeList = ref([]);
@@ -178,6 +155,9 @@ const typeOptions = computed(() => {
   return Object.keys(typeMap.value).map((type) => ({ type, typeName: typeMap.value[type] }));
 });
 
+/** 后端按层级返回，这里拍平为标段列表用于展示 */
+const flatTenders = computed(() => tree.value.flatMap((item) => item.tendersVoList || []));
+
 function typeNameOf (row) {
   return typeMap.value[row.type] || row.typeName || row.type || '--';
 }
@@ -186,9 +166,12 @@ function iconsOf (row) {
   return row.roadIconList || [];
 }
 
-async function loadProjects () {
-  const res = await getProjectList();
-  projectList.value = res.data || [];
+/** dimension=经度、longitude=纬度（沿用旧系统列名） */
+function coordOf (row) {
+  const lng = row && row.dimension ? row.dimension : '';
+  const lat = row && row.longitude ? row.longitude : '';
+  if (!lng && !lat) return '--';
+  return `${lng || '--'}, ${lat || '--'}`;
 }
 
 async function loadTypeMap () {
@@ -196,13 +179,12 @@ async function loadTypeMap () {
   typeMap.value = res.data || {};
 }
 
-async function loadTenders () {
-  if (!query.projectId) {
+async function loadTenderOptions () {
+  try {
+    tenderList.value = await loadTenders();
+  } catch (e) {
     tenderList.value = [];
-    return;
   }
-  const res = await getTendersList({ projectId: query.projectId });
-  tenderList.value = res.data || [];
 }
 
 async function loadTenderTypes () {
@@ -214,13 +196,6 @@ async function loadTenderTypes () {
   tenderTypeList.value = res.data || [];
 }
 
-async function handleProjectChange () {
-  query.tenderId = '';
-  query.type = '';
-  tenderTypeList.value = [];
-  await loadTenders();
-}
-
 async function handleTenderChange () {
   query.type = '';
   await loadTenderTypes();
@@ -230,7 +205,7 @@ async function loadList () {
   loading.value = true;
   try {
     const res = await getPositionIconList({
-      projectId: query.projectId,
+      projectId: projectIdOf(query.tenderId, tenderList.value),
       tenderId: query.tenderId,
       type: query.type,
     });
@@ -245,21 +220,20 @@ async function loadList () {
 
 /**
  * 契约 2.4 的上传入参里 proTypeId 必填（定位图片挂在工程量上），
- * legacy 那套「按项目区 / 按标段整体上传」的入口没有工程量归属，直接下线。
+ * legacy 那套「按标段整体上传」的入口没有工程量归属，直接下线。
  */
-function openUpload (project, tender, slot) {
+function openUpload (tender, slot) {
   if (!slot || !slot.id) {
     ElMessage.warning('请先选择要上传定位图片的工程量');
     return;
   }
-  if (!project.id || !tender.tenderId) {
-    ElMessage.warning('定位图片数据缺少项目区或标段信息，请重新查询');
+  if (!tender.tenderId) {
+    ElMessage.warning('定位图片数据缺少标段信息，请重新查询');
     return;
   }
   activeSlot.value = slot;
   dialogContext.value = {
-    projectId: project.id,
-    projectName: project.projectName,
+    projectId: projectIdOf(tender.tenderId, tenderList.value),
     tenderId: tender.tenderId,
     tenderName: tender.tenderName,
     proTypeId: slot.id,
@@ -299,7 +273,6 @@ async function handleUploaded () {
 }
 
 function handleReset () {
-  query.projectId = '';
   query.tenderId = '';
   query.type = '';
   tenderList.value = [];
@@ -309,7 +282,7 @@ function handleReset () {
 
 onMounted(() => {
   loadTypeMap().catch(() => {});
-  loadProjects().catch(() => {});
+  loadTenderOptions();
   loadList();
 });
 </script>
@@ -321,25 +294,44 @@ onMounted(() => {
   gap: 12px;
 }
 
+.pos_head > span:first-child {
+  padding-left: 10px;
+  border-left: 3px solid var(--cyan);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
 .pos_head_tip {
   font-size: 12px;
   font-weight: 400;
-  color: #909399;
+  color: var(--dim);
 
   code {
-    padding: 1px 4px;
+    padding: 1px 6px;
+    font-family: var(--mono);
     font-size: 12px;
-    background: #f2f3f5;
-    border-radius: 2px;
+    color: var(--cyan);
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 4px;
   }
 }
 
 .pos_filter {
-  padding: 4px 0 0;
+  padding: 10px 12px 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel2);
 }
 
 .pos_project {
   margin-bottom: 18px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel2);
+  box-shadow: var(--shadow);
 }
 
 .pos_project_head {
@@ -347,9 +339,12 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   margin-bottom: 8px;
+  padding-left: 8px;
+  border-left: 3px solid var(--cyan);
   font-size: 15px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text);
+  letter-spacing: 0.3px;
 }
 
 .pos_tender {
@@ -359,7 +354,7 @@ onMounted(() => {
 .pos_tender_head {
   margin: 0 0 6px;
   font-size: 13px;
-  color: #606266;
+  color: var(--muted);
 }
 
 .pos_imgs {
@@ -371,9 +366,9 @@ onMounted(() => {
 .pos_img {
   width: 72px;
   height: 54px;
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
-  background: #fff;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: var(--panel);
   cursor: zoom-in;
 }
 
@@ -383,12 +378,17 @@ onMounted(() => {
   justify-content: center;
   height: 100%;
   font-size: 12px;
-  color: #c0c4cc;
-  background: #f5f7fa;
+  color: var(--dim);
+  background: var(--panel2);
 }
 
 .pos_empty {
   font-size: 12px;
-  color: #c0c4cc;
+  color: var(--dim);
+}
+
+.pos_coord {
+  font-family: var(--mono);
+  font-size: 12px;
 }
 </style>

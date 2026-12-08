@@ -8,25 +8,8 @@
         </div>
       </template>
 
-      <!-- 筛选区：项目区 -> 标段 级联，切换项目区重新拉取标段并清空已选标段（契约 2.3） -->
+      <!-- 筛选区：标段 / 类型（契约 2.3） -->
       <el-form class="filter_bar" :inline="true" label-width="0" @submit.prevent="handleSearch">
-        <el-form-item label="项目区">
-          <el-select
-            v-model="filters.projectId"
-            placeholder="全部项目区"
-            clearable
-            class="filter_item"
-            @change="handleProjectChange"
-          >
-            <el-option
-              v-for="item in projectList"
-              :key="item.id"
-              :label="item.projectName"
-              :value="item.id"
-            />
-          </el-select>
-        </el-form-item>
-
         <el-form-item label="标段">
           <el-select
             v-model="filters.tenderId"
@@ -36,7 +19,7 @@
             :loading="tenderLoading"
           >
             <el-option
-              v-for="item in tenderList"
+              v-for="item in tenders"
               :key="item.id"
               :label="item.tenderName || '--'"
               :value="item.id"
@@ -60,9 +43,6 @@
       <el-table v-loading="loading" :data="tableData" border stripe>
         <el-table-column prop="num" label="编号" width="120" align="center" show-overflow-tooltip>
           <template #default="{ row }">{{ row.num || '--' }}</template>
-        </el-table-column>
-        <el-table-column prop="projectName" label="项目区" min-width="140" align="center" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.projectName || '--' }}</template>
         </el-table-column>
         <el-table-column prop="tenderName" label="标段" min-width="140" align="center" show-overflow-tooltip>
           <template #default="{ row }">{{ row.tenderName || '--' }}</template>
@@ -91,7 +71,7 @@
               @confirm="handleDelete(row)"
             >
               <template #reference>
-                <el-button link type="danger">删除</el-button>
+                <el-button v-if="userStore.canWrite" link type="danger">删除</el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -118,7 +98,6 @@
     <el-dialog v-model="detailVisible" title="通知单信息" width="600px">
       <el-descriptions v-if="detail" :column="1" border size="small">
         <el-descriptions-item label="编号">{{ detail.num || '--' }}</el-descriptions-item>
-        <el-descriptions-item label="项目区">{{ detail.projectName || '--' }}</el-descriptions-item>
         <el-descriptions-item label="标段">{{ detail.tenderName || '--' }}</el-descriptions-item>
         <el-descriptions-item label="类型">{{ detail.type || '--' }}</el-descriptions-item>
         <el-descriptions-item label="工程">{{ detail.proTypeName || '--' }}</el-descriptions-item>
@@ -171,15 +150,16 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useUserStore } from '@/store/user';
 import { useRoute } from 'vue-router';
 import { RefreshLeft, Search } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { deleteNotice, getAllNoticeType, listNotice } from '@/api/notice';
-import { getProjectList } from '@/api/project';
-import { getTendersList } from '@/api/tender';
 import { getFileUrl } from '@/api/file';
+import { loadTenders, projectIdOf } from '@/utils/scope';
 
 /** 类型下拉里"全部"这一项的显示文案，查询时转成空串（不落库、不发给后端） */
+const userStore = useUserStore();
 const ALL_LABEL = '全部';
 const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg'];
 const VIDEO_EXT = ['mp4', 'webm', 'ogg', 'mov', 'm4v'];
@@ -190,14 +170,12 @@ const loading = ref(false);
 const tenderLoading = ref(false);
 const tableData = ref([]);
 const total = ref(0);
-const projectList = ref([]);
-const tenderList = ref([]);
+const tenders = ref([]);
 const typeList = ref([]);
 const detailVisible = ref(false);
 const detail = ref(null);
 
 const filters = reactive({
-  projectId: '',
   tenderId: '',
   type: '',
 });
@@ -240,31 +218,16 @@ async function getTypeList () {
   }
 }
 
-async function getProjectListData () {
-  try {
-    const res = await getProjectList();
-    projectList.value = (res && res.data) || [];
-  } catch (e) {
-    projectList.value = [];
-  }
-}
-
-/** 级联：projectId 为空时 request.js 会丢掉该参数，等价于查全部标段 */
+/** 加载当前账号可见的全部标段 */
 async function fetchTenderList () {
   tenderLoading.value = true;
   try {
-    const res = await getTendersList({ projectId: filters.projectId });
-    tenderList.value = (res && res.data) || [];
+    tenders.value = await loadTenders();
   } catch (e) {
-    tenderList.value = [];
+    tenders.value = [];
   } finally {
     tenderLoading.value = false;
   }
-}
-
-function handleProjectChange () {
-  filters.tenderId = '';
-  fetchTenderList();
 }
 
 async function getList () {
@@ -273,7 +236,7 @@ async function getList () {
     const res = await listNotice({
       pageNum: page.pageNum,
       pageSize: page.pageSize,
-      projectId: filters.projectId,
+      projectId: projectIdOf(filters.tenderId, tenders.value),
       tenderId: filters.tenderId,
       type: filters.type,
     });
@@ -299,7 +262,6 @@ function handleSizeChange () {
 }
 
 function handleReset () {
-  filters.projectId = '';
   filters.tenderId = '';
   filters.type = '';
   page.pageNum = 1;
@@ -326,7 +288,6 @@ async function handleDelete (row) {
 
 onMounted(() => {
   getTypeList();
-  getProjectListData();
   fetchTenderList();
   getList();
 });
@@ -340,17 +301,24 @@ onMounted(() => {
 }
 
 .panel_title {
+  padding-left: 10px;
+  border-left: 3px solid var(--cyan);
   font-size: 16px;
   font-weight: 600;
+  letter-spacing: 0.3px;
 }
 
 .panel_hint {
   font-size: 12px;
-  color: #909399;
+  color: var(--dim);
 }
 
 .filter_bar {
   margin-bottom: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel2);
 }
 
 .filter_item {
@@ -371,11 +339,12 @@ onMounted(() => {
 }
 
 .attachment_link {
+  color: var(--cyan);
   word-break: break-all;
 }
 
 .attachment_empty {
-  color: #909399;
+  color: var(--dim);
 }
 
 .attachment_media {
@@ -388,14 +357,15 @@ onMounted(() => {
 .media_thumb {
   width: 96px;
   height: 96px;
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
 }
 
 .media_video {
   width: 220px;
   max-height: 140px;
-  background: #000;
-  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
 }
 </style>

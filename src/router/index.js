@@ -27,7 +27,7 @@ const layoutRoute = {
 const routes = [
   {
     path: '/',
-    redirect: '/login',
+    redirect: '/Dashboard',
   },
   {
     path: '/login',
@@ -39,7 +39,7 @@ const routes = [
   {
     // 兜底：未登录时会被守卫拦到登录页，已登录则回到默认业务页
     path: '/:pathMatch(.*)*',
-    redirect: '/EngNumManage',
+    redirect: '/Dashboard',
   },
 ];
 

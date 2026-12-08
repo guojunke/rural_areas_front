@@ -95,7 +95,7 @@ service.interceptors.response.use(
     const message = (payload && payload.message) || '';
     if (payload && payload.errorCode === ERROR_CODE_UNAUTHORIZED) {
       await handleUnauthorized(message);
-    } else {
+    } else if (!response.config.silent) {
       ElMessage.error(message || '请求失败');
     }
     return Promise.reject(payload || { message });
@@ -115,7 +115,7 @@ service.interceptors.response.use(
     } else if (status) {
       message = `请求失败（HTTP ${status}）`;
     }
-    ElMessage.error(message);
+    if (!error.config || !error.config.silent) ElMessage.error(message);
     return Promise.reject(error);
   }
 );

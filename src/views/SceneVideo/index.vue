@@ -4,11 +4,11 @@
       <template #header>
         <div class="panel_header">
           <span class="panel_title">{{ route.meta.title }}</span>
-          <span class="panel_hint">现场影音为全局数据，不挂项目区（契约 2.8 / 数据模型第 3 节）</span>
+          <span class="panel_hint">现场影音为全局数据</span>
         </div>
       </template>
 
-      <el-form class="filter_bar" :inline="true" label-width="0" @submit.prevent="handleSearch">
+      <el-form class="filter_bar" label-position="top" @submit.prevent="handleSearch">
         <el-form-item label="发布时间">
           <!-- value-format 保证 v-model 直接是 yyyy-MM-dd，正是契约的 date 入参格式 -->
           <el-date-picker
@@ -21,39 +21,41 @@
           />
         </el-form-item>
 
-        <el-form-item label="类型">
-          <!-- "全部"= 空串，request.js 会剔除空参数，不会发出 type= -->
-          <el-select v-model="filters.type" class="filter_item">
-            <el-option v-for="item in typeOptions" :key="item" :label="item" :value="optionValue(item)" />
-          </el-select>
+        <el-form-item label="是否app端渲染">
+          <!-- 全部= 空串，request.js 会剔除空参数，不会发出 type= -->
+          <el-radio-group v-model="filters.type" class="filter_radio">
+            <el-radio-button value="">全部</el-radio-button>
+            <el-radio-button value="是">是</el-radio-button>
+            <el-radio-button value="否">否</el-radio-button>
+          </el-radio-group>
         </el-form-item>
 
         <el-form-item>
           <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
           <el-button :icon="RefreshLeft" @click="handleReset">重置</el-button>
-          <el-button type="success" :icon="Plus" @click="openAdd">新增</el-button>
+          <el-button v-if="userStore.canWrite" type="success" :icon="Plus" @click="openAdd">新增</el-button>
         </el-form-item>
       </el-form>
 
-      <el-table v-loading="loading" :data="tableData" border stripe>
-        <el-table-column type="index" label="序号" width="70" align="center" :index="indexOf" />
-        <el-table-column prop="gmtCreate" label="发布时间" width="180" align="center">
+      <el-table v-loading="loading" :data="tableData" border stripe table-layout="auto">
+        <el-table-column type="index" label="序号" width="64" align="center" :index="indexOf" />
+        <el-table-column prop="gmtCreate" label="发布时间" min-width="150" align="center">
           <template #default="{ row }">{{ row.gmtCreate || '--' }}</template>
         </el-table-column>
-        <el-table-column prop="title" label="标题" min-width="160" align="center" show-overflow-tooltip>
+        <el-table-column prop="title" label="标题" min-width="140" align="center" show-overflow-tooltip>
           <!-- 契约 1.4：legacy 的 tiltle 拼写已修正为 title，列表也不再回退到旧字段 -->
           <template #default="{ row }">{{ row.title || '--' }}</template>
         </el-table-column>
-        <el-table-column prop="type" label="类型" width="150" align="center">
+        <el-table-column prop="type" label="是否app端渲染" min-width="140" align="center">
           <template #default="{ row }">{{ row.type || '--' }}</template>
         </el-table-column>
-        <el-table-column prop="remark" label="描述" min-width="200" show-overflow-tooltip>
+        <el-table-column prop="remark" label="描述" min-width="170" show-overflow-tooltip>
           <template #default="{ row }">{{ row.remark || '--' }}</template>
         </el-table-column>
-        <el-table-column label="附件" width="80" align="center">
+        <el-table-column label="附件" width="72" align="center">
           <template #default="{ row }">{{ ((row.fileNameList || []).length) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="140" align="center" fixed="right">
+        <el-table-column label="操作" width="130" align="center">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row)">查看</el-button>
             <el-popconfirm
@@ -65,7 +67,7 @@
               @confirm="handleDelete(row)"
             >
               <template #reference>
-                <el-button link type="danger">删除</el-button>
+                <el-button v-if="userStore.canWrite" link type="danger">删除</el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -89,16 +91,17 @@
     </el-card>
 
     <!-- 新增：multipart 提交，文件字段名统一 files（契约 2.8，替代 legacy 的 file1..fileN） -->
-    <el-dialog v-model="addVisible" title="新增现场影音" width="520px" @closed="resetForm">
+    <el-dialog v-model="addVisible" title="新增现场影音" width="min(520px, 94vw)" @closed="resetForm">
       <el-form ref="addFormRef" :model="addForm" :rules="addRules" label-width="80px">
         <el-form-item label="标题" prop="title">
           <el-input v-model.trim="addForm.title" maxlength="50" placeholder="请输入标题" clearable />
         </el-form-item>
 
-        <el-form-item label="类型" prop="type">
-          <el-select v-model="addForm.type" placeholder="请选择类型" class="dialog_item">
-            <el-option v-for="item in VIDEO_TYPES" :key="item" :label="item" :value="item" />
-          </el-select>
+        <el-form-item label="是否app端渲染" prop="type">
+          <el-radio-group v-model="addForm.type" class="dialog_item">
+            <el-radio value="是">是</el-radio>
+            <el-radio value="否">否</el-radio>
+          </el-radio-group>
         </el-form-item>
 
         <el-form-item label="描述" prop="remark">
@@ -133,10 +136,10 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="detailVisible" :title="detail && detail.title" width="560px">
+    <el-dialog v-model="detailVisible" :title="detail && detail.title" width="min(560px, 94vw)">
       <el-descriptions v-if="detail" :column="1" border size="small">
         <el-descriptions-item label="发布时间">{{ detail.gmtCreate || '--' }}</el-descriptions-item>
-        <el-descriptions-item label="类型">{{ detail.type || '--' }}</el-descriptions-item>
+        <el-descriptions-item label="是否app端渲染">{{ detail.type || '--' }}</el-descriptions-item>
         <el-descriptions-item label="描述">{{ detail.remark || '--' }}</el-descriptions-item>
         <el-descriptions-item label="附件">
           <div v-if="detailFiles.length" class="attachment_list">
@@ -184,15 +187,14 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useUserStore } from '@/store/user';
 import { useRoute } from 'vue-router';
 import { Plus, RefreshLeft, Search, UploadFilled } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { addVideo, deleteVideo, listVideoData } from '@/api/video';
 import { getFileUrl } from '@/api/file';
 
-const ALL_LABEL = '全部';
-/** 契约 2.8：类型固定两项，legacy 前端硬编码，这里保持一致 */
-const VIDEO_TYPES = ['施工技术及要求', '现场视频及图片'];
+const userStore = useUserStore();
 const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg'];
 const VIDEO_EXT = ['mp4', 'webm', 'ogg', 'mov', 'm4v'];
 
@@ -217,18 +219,17 @@ const page = reactive({
 });
 const addForm = reactive({
   title: '',
-  type: '',
+  type: '否',
   remark: '',
   fileList: [],
 });
 
-const typeOptions = computed(() => [ALL_LABEL, ...VIDEO_TYPES]);
 const detailFiles = computed(() => (detail.value && detail.value.fileNameList) || []);
 const imagePreviewList = computed(() => detailFiles.value.filter((name) => kindOf(name) === 'image'));
 
 const addRules = {
   title: [{ required: true, message: '请输入标题', trigger: 'blur' }],
-  type: [{ required: true, message: '请选择类型', trigger: 'change' }],
+  type: [{ required: true, message: '请选择是否app端渲染', trigger: 'change' }],
   remark: [{ required: true, message: '请输入描述', trigger: 'blur' }],
   fileList: [
     {
@@ -244,10 +245,6 @@ const addRules = {
     },
   ],
 };
-
-function optionValue (label) {
-  return label === ALL_LABEL ? '' : label;
-}
 
 function extOf (fileName) {
   const idx = (fileName || '').lastIndexOf('.');
@@ -310,7 +307,7 @@ function openAdd () {
 
 function resetForm () {
   addForm.title = '';
-  addForm.type = '';
+  addForm.type = '否';
   addForm.remark = '';
   addForm.fileList = [];
   addFormRef.value && addFormRef.value.clearValidate();
@@ -370,40 +367,85 @@ onMounted(() => {
 }
 
 .panel_title {
+  padding-left: 10px;
+  border-left: 3px solid var(--cyan);
   font-size: 16px;
   font-weight: 600;
+  letter-spacing: 0.3px;
 }
 
 .panel_hint {
   font-size: 12px;
-  color: #909399;
+  color: var(--dim);
 }
 
 .filter_bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0 12px;
   margin-bottom: 4px;
+  padding: 10px 12px 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel2);
+
+  :deep(.el-form-item) {
+    margin-bottom: 10px;
+  }
+
+  /* label 在控件上方，独占一行，避免窄屏时文字被压到控件下方 */
+  :deep(.el-form-item__label) {
+    display: block;
+    float: none;
+    width: auto !important;
+    padding: 0 0 6px;
+    line-height: 1.4;
+  }
+
+  :deep(.el-form-item__content) {
+    margin-left: 0 !important;
+    line-height: normal;
+  }
 }
 
-.filter_item {
-  width: 180px;
+.filter_radio {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
 }
 
 .filter_date {
-  width: 200px;
+  width: clamp(160px, 18vw, 220px);
 }
 
 .dialog_item {
-  width: 220px;
+  width: 100%;
+  max-width: 300px;
 }
 
 .pager {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 6px;
   margin-top: 16px;
+}
+
+:deep(.el-table) {
+  width: 100%;
+}
+
+@media (max-width: 720px) {
+  .panel_header {
+    flex-direction: column;
+    gap: 4px;
+  }
 }
 
 .upload_tip {
   font-size: 12px;
-  color: #909399;
+  color: var(--dim);
 }
 
 .attachment_list {
@@ -414,11 +456,12 @@ onMounted(() => {
 }
 
 .attachment_link {
+  color: var(--cyan);
   word-break: break-all;
 }
 
 .attachment_empty {
-  color: #909399;
+  color: var(--dim);
 }
 
 .attachment_media {
@@ -431,14 +474,15 @@ onMounted(() => {
 .media_thumb {
   width: 96px;
   height: 96px;
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
 }
 
 .media_video {
   width: 220px;
   max-height: 140px;
-  background: #000;
-  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
 }
 </style>

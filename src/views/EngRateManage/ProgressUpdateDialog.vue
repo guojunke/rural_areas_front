@@ -2,13 +2,12 @@
   <el-dialog
     :model-value="visible"
     title="今日进度更新"
-    width="520px"
+    width="min(520px, 94vw)"
     append-to-body
     @update:model-value="setVisible"
   >
     <div v-if="row" class="rate_dialog">
       <div class="rate_dialog_info">
-        <span>{{ row.projectName || '--' }}</span>
         <span>{{ row.tenderName || '--' }}</span>
         <span>工程种类：{{ row.name || '--' }}</span>
         <span>规格：{{ row.standards || '--' }}</span>
@@ -16,15 +15,13 @@
 
       <el-form label-width="120px" size="default" @submit.prevent="handleSubmit">
         <el-form-item v-for="col in columns" :key="col.key" :label="col.label || col.key">
-          <el-input-number
+          <el-input
             v-model="form[col.key]"
-            :min="0"
-            :max="maxOf(col)"
-            :step="1"
-            :precision="0"
-            controls-position="right"
+            type="number"
+            min="0"
+            step="1"
             class="rate_dialog_input"
-            :placeholder="`0 ~ ${maxOf(col)}`"
+            placeholder="本次新增，0 表示不增加"
           />
           <span class="rate_dialog_total">
             累计进度：{{ totalOf(col) }}{{ col.unit || '' }}
@@ -32,7 +29,7 @@
         </el-form-item>
       </el-form>
 
-      <p class="rate_dialog_tip">输入本次新增的昨日进度，0 表示不增加；累计进度由服务端累加，此处只读。</p>
+      <p class="rate_dialog_tip">输入本次新增的昨日进度，留空或 0 表示不增加；累计进度由服务端累加并校验，此处只读。</p>
     </div>
 
     <template #footer>
@@ -82,20 +79,13 @@ function totalOf (col) {
   return Number(value) || 0;
 }
 
-/** 按 legacy 规则「0 ~ (100 - 总进度)」限制昨日进度上限，百分比之外不设 100 顶 */
-function maxOf (col) {
-  const unit = col.unit || '%';
-  if (unit !== '%') return 9999;
-  return Math.max(0, 100 - totalOf(col));
-}
-
 watch(
   () => props.visible,
   (value) => {
     if (!value) return;
     Object.keys(form).forEach((key) => delete form[key]);
     props.columns.forEach((col) => {
-      form[col.key] = 0;
+      form[col.key] = '';
     });
   }
 );
@@ -108,16 +98,17 @@ async function handleSubmit () {
   }
   const invalid = props.columns.find((col) => {
     const value = form[col.key];
-    return value === null || value === undefined || Number.isNaN(Number(value)) || Number(value) < 0;
+    if (value === '' || value === null || value === undefined) return false;
+    return Number.isNaN(Number(value)) || Number(value) < 0;
   });
   if (invalid) {
-    ElMessage.warning(`请填写「${invalid.label || invalid.key}」的昨日进度`);
+    ElMessage.warning(`「${invalid.label || invalid.key}」的昨日进度需为不小于 0 的数字`);
     return;
   }
 
   const items = props.columns.map((col) => ({
     key: col.key,
-    dayNum: Number(form[col.key]) || 0,
+    dayNum: Math.max(0, Number(form[col.key]) || 0),
     totalNum: totalOf(col),
   }));
 
@@ -143,9 +134,11 @@ async function handleSubmit () {
   margin-bottom: 14px;
   padding: 8px 10px;
   font-size: 13px;
-  color: #606266;
-  background: #f5f7fa;
-  border-radius: 4px;
+  color: var(--muted);
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--cyan);
+  border-radius: 6px;
 }
 
 .rate_dialog_input {
@@ -154,13 +147,14 @@ async function handleSubmit () {
 
 .rate_dialog_total {
   margin-left: 12px;
+  font-family: var(--mono);
   font-size: 13px;
-  color: #303133;
+  color: var(--text);
 }
 
 .rate_dialog_tip {
   margin: 4px 0 0;
   font-size: 12px;
-  color: #909399;
+  color: var(--dim);
 }
 </style>

@@ -1,60 +1,97 @@
 <template>
-  <el-container class="layout">
-    <el-aside class="layout_aside" :width="asideWidth">
+  <div class="app" :class="{ compact: isCollapse }">
+    <aside class="sidebar">
       <Sidebar :collapsed="isCollapse" />
-    </el-aside>
-    <el-container class="layout_body">
-      <el-header class="layout_header" height="56px">
+    </aside>
+    <div class="main">
+      <header class="topbar">
         <Navbar :collapsed="isCollapse" @toggle="toggleCollapse" />
-      </el-header>
-      <el-main class="layout_main">
+      </header>
+      <main class="content">
         <router-view />
-      </el-main>
-    </el-container>
-  </el-container>
+      </main>
+    </div>
+  </div>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import Navbar from './Navbar.vue';
 import Sidebar from './Sidebar.vue';
 
 const isCollapse = ref(false);
-const asideWidth = computed(() =>
-  isCollapse.value ? 'var(--app-sidebar-width-collapsed)' : 'var(--app-sidebar-width)'
-);
+const NARROW = 1100;
+let userToggled = false;
+
+function applyViewport () {
+  // 窄屏强制收窄侧栏；用户手动切换后，仅在宽屏恢复展开
+  if (window.innerWidth <= NARROW) {
+    isCollapse.value = true;
+  } else if (!userToggled) {
+    isCollapse.value = false;
+  }
+}
 
 function toggleCollapse () {
+  userToggled = true;
   isCollapse.value = !isCollapse.value;
 }
+
+onMounted(() => {
+  applyViewport();
+  window.addEventListener('resize', applyViewport);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', applyViewport);
+});
 </script>
 
 <style lang="scss" scoped>
-.layout {
-  height: 100%;
-  // 后台最低适配宽度：窄于此宽度时出现横向滚动条，不做移动端折叠适配
-  min-width: 1200px;
-}
-
-.layout_aside {
-  overflow: hidden;
-  background: #263445;
-  transition: width 0.2s ease;
-}
-
-.layout_body {
+.app {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  height: 100vh;
+  width: 100%;
   overflow: hidden;
 }
 
-.layout_header {
-  padding: 0;
-  border-bottom: 1px solid #dcdfe6;
-  background: #fff;
+.sidebar {
+  flex: 0 0 248px;
+  width: 248px;
+  overflow: hidden;
+  border-right: 1px solid var(--line);
+  background: linear-gradient(180deg, var(--panel), var(--bg2));
+  transition: width 0.25s ease, flex-basis 0.25s ease;
 }
 
-.layout_main {
-  padding: 0;
+.app.compact .sidebar {
+  flex-basis: 76px;
+  width: 76px;
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.topbar {
+  flex: 0 0 76px;
+  height: 76px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(8, 17, 32, 0.55);
+  backdrop-filter: blur(14px);
+}
+
+html[data-theme='light'] .topbar {
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.content {
+  flex: 1;
   overflow: auto;
-  background: var(--app-content-bg);
 }
 </style>

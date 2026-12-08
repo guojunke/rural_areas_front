@@ -1,34 +1,17 @@
 <template>
   <div class="rate_panel">
-    <!-- 筛选区：项目区 / 标段 / 工程类型（契约 2.5 getTenderProgressList） -->
+    <!-- 筛选区：标段 / 工程类型（契约 2.5 getTenderProgressList） -->
     <el-form class="rate_filter" inline @submit.prevent="handleSearch">
-      <el-form-item label="项目区" required>
-        <el-select
-          v-model="query.projectId"
-          placeholder="请选择项目区"
-          clearable
-          style="width: 200px"
-          @change="handleProjectChange"
-        >
-          <el-option
-            v-for="item in projectList"
-            :key="item.id"
-            :label="item.projectName"
-            :value="item.id"
-          />
-        </el-select>
-      </el-form-item>
-
       <el-form-item label="标段" required>
         <el-select
           v-model="query.tenderId"
           placeholder="请选择标段"
           clearable
-          :disabled="!query.projectId"
           style="width: 160px"
+          @change="handleTenderChange"
         >
           <el-option
-            v-for="item in tenderList"
+            v-for="item in tenders"
             :key="item.id"
             :label="item.tenderName"
             :value="item.id"
@@ -65,7 +48,7 @@
       「{{ typeLabel }}」的进度项字典：{{ typeHint }}
     </p>
 
-    <div v-loading="loading || dictLoading" class="rate_groups">
+    <div v-loading="loading" class="rate_groups">
       <el-empty v-if="!groups.length && searched && !loading" description="该标段下暂无符合条件的工程量" />
 
       <section v-for="(group, gi) in groups" :key="`${group.type}-${gi}`" class="rate_group">
@@ -76,7 +59,6 @@
         </div>
 
         <el-table :data="group.projectTypes || []" border size="small" class="rate_table">
-          <el-table-column prop="projectName" label="项目区" min-width="150" align="center" show-overflow-tooltip />
           <el-table-column prop="tenderName" label="标段" min-width="90" align="center" />
           <el-table-column prop="name" label="工程量名称" min-width="120" align="center" show-overflow-tooltip />
           <el-table-column prop="standards" label="规格" min-width="110" align="center">
@@ -88,7 +70,7 @@
             v-for="col in columnsOf(group)"
             :key="col.key"
             :label="col.label"
-            min-width="118"
+            min-width="92"
             align="center"
           >
             <template #header>
@@ -105,9 +87,9 @@
             </template>
           </el-table-column>
 
-          <el-table-column v-if="columnsOf(group).length" label="操作" width="96" align="center" fixed="right">
+          <el-table-column v-if="columnsOf(group).length" label="操作" width="112" align="center">
             <template #default="{ row }">
-              <el-button type="primary" link @click="handleUpdate(group, row)">更新进度</el-button>
+              <el-button v-if="userStore.canWrite" type="primary" size="small" @click="handleUpdate(group, row)">更新进度</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -125,21 +107,21 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useUserStore } from '@/store/user';
 import { ElMessage } from 'element-plus';
 import { InfoFilled } from '@element-plus/icons-vue';
 import { getAllProjectType } from '@/api/projectType';
-import { getProjectList } from '@/api/project';
-import { getTendersList } from '@/api/tender';
 import { getProcessItems, getTenderProgressList } from '@/api/progress';
+import { loadTenders, projectIdOf } from '@/utils/scope';
+import ProgressUpdateDialog from './ProgressUpdateDialog.vue';
 
+const userStore = useUserStore();
 const query = reactive({
-  projectId: '',
   tenderId: '',
   type: '',
 });
 
-const projectList = ref([]);
-const tenderList = ref([]);
+const tenders = ref([]);
 const typeMap = ref({});
 const groups = ref([]);
 const loading = ref(false);
@@ -216,29 +198,13 @@ async function ensureDict (types) {
   }
 }
 
-async function loadProjects () {
-  const res = await getProjectList();
-  projectList.value = res.data || [];
-}
-
 async function loadTypes () {
   const res = await getAllProjectType();
   typeMap.value = res.data || {};
 }
 
-async function loadTenders () {
-  if (!query.projectId) {
-    tenderList.value = [];
-    return;
-  }
-  const res = await getTendersList({ projectId: query.projectId });
-  tenderList.value = res.data || [];
-}
-
-function handleProjectChange () {
-  query.tenderId = '';
+function handleTenderChange () {
   query.type = '';
-  loadTenders();
 }
 
 function handleTypeChange () {
@@ -246,18 +212,14 @@ function handleTypeChange () {
 }
 
 async function loadList () {
-  if (!query.projectId) {
-    ElMessage.warning('请选择项目区（接口要求 projectId 必传，不再默认取第 1 个项目区）');
-    return;
-  }
   if (!query.tenderId) {
-    ElMessage.warning('请选择要更新进度的标段');
+    ElMessage.warning('请选择标段');
     return;
   }
   loading.value = true;
   try {
     const res = await getTenderProgressList({
-      projectId: query.projectId,
+      projectId: projectIdOf(query.tenderId, tenders.value),
       tenderId: query.tenderId,
       type: query.type,
     });
@@ -274,32 +236,37 @@ async function loadList () {
 const handleSearch = loadList;
 
 function handleReset () {
-  query.projectId = '';
   query.tenderId = '';
   query.type = '';
-  tenderList.value = [];
   groups.value = [];
   searched.value = false;
 }
 
-async function handleUpdate (group, row) {
-  await ensureDict([group.type]);
+function handleUpdate (group, row) {
+  // group / row 均由 el-table 插槽直接提供，同步设值并打开弹窗，
+  // 避免字典预热或 v-loading 遮罩把点击“吃掉”导致看起来无响应。
   const columns = columnsOf(group);
   if (!columns.length) {
     ElMessage.warning('该工程类型的进度项字典为空，无法填报');
     return;
   }
-  if (!row.detailProcess || !row.detailProcess.proTypeId) {
+  if (!row || !row.detailProcess || !row.detailProcess.proTypeId) {
     ElMessage.warning('该工程量缺少 proTypeId，无法提交进度');
     return;
   }
   dialogColumns.value = columns;
   dialogRow.value = row;
   dialogVisible.value = true;
+  // 字典预热放到后台，不阻塞弹窗
+  ensureDict([group.type]).catch(() => {});
 }
 
 onMounted(() => {
-  loadProjects().catch(() => {});
+  loadTenders()
+    .then((data) => {
+      tenders.value = data;
+    })
+    .catch(() => {});
   loadTypes()
     .then(() => {
       // 字典预热：进入页面即可切换类型看到服务端字段，未选类型时不请求
@@ -323,33 +290,43 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   margin: 0 0 12px;
-  padding: 6px 10px;
+  padding: 8px 10px;
   font-size: 12px;
-  color: #606266;
-  background: #f4f4f5;
-  border-radius: 4px;
+  color: var(--muted);
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--cyan);
+  border-radius: 6px;
 }
 
 .rate_group {
   margin-bottom: 18px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel2);
+  box-shadow: var(--shadow);
 }
 
 .rate_group_head {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 10px;
 }
 
 .rate_group_name {
+  padding-left: 10px;
+  border-left: 3px solid var(--cyan);
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text);
+  letter-spacing: 0.3px;
 }
 
 .rate_group_count {
   font-size: 12px;
-  color: #909399;
+  color: var(--dim);
 }
 
 .rate_col_head {
@@ -362,7 +339,7 @@ onMounted(() => {
 .rate_col_unit {
   flex: none;
   font-size: 12px;
-  color: #909399;
+  color: var(--dim);
 }
 
 .rate_cell {
@@ -372,11 +349,13 @@ onMounted(() => {
 }
 
 .rate_cell_total {
-  color: #303133;
+  font-family: var(--mono);
+  color: var(--text);
 }
 
 .rate_cell_day {
+  font-family: var(--mono);
   font-size: 12px;
-  color: var(--el-color-primary);
+  color: var(--cyan);
 }
 </style>

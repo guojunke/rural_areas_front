@@ -26,7 +26,16 @@ export const useUserStore = defineStore('user', () => {
   const userInfo = ref(readStoredUserInfo());
 
   // 后端 roleId 可能是数字也可能是字符串，统一转数字再比较
-  const isSuperAdmin = computed(() => Number(userInfo.value && userInfo.value.roleId) === 1);
+  // 角色：1 超级管理员、2 业主、3 施工单位、4 监理
+  const roleId = computed(() => Number(userInfo.value && userInfo.value.roleId));
+  const isSuperAdmin = computed(() => roleId.value === 1);
+  const isOwner = computed(() => roleId.value === 2);
+  const isContractor = computed(() => roleId.value === 3);
+  const isSupervisor = computed(() => roleId.value === 4);
+  // 监理只读：隐藏所有新增/编辑/删除入口（后端仍会强制拦截写请求）
+  const canWrite = computed(() => roleId.value > 0 && !isSupervisor.value);
+  // 用户管理：超管与业主
+  const canManageUsers = computed(() => isSuperAdmin.value || isOwner.value);
   const username = computed(() => (userInfo.value && userInfo.value.username) || '');
 
   function setToken (value) {
@@ -74,7 +83,13 @@ export const useUserStore = defineStore('user', () => {
   return {
     token,
     userInfo,
+    roleId,
     isSuperAdmin,
+    isOwner,
+    isContractor,
+    isSupervisor,
+    canWrite,
+    canManageUsers,
     username,
     setToken,
     setUserInfo,

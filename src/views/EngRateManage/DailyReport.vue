@@ -1,6 +1,6 @@
 <template>
   <div class="rate_panel">
-    <!-- 筛选区：报告日期 + 项目区 + 标段（契约 2.6，只读列表） -->
+    <!-- 筛选区：报告日期 + 标段（契约 2.6，只读列表） -->
     <el-form class="rate_filter" inline @submit.prevent="handleSearch">
       <el-form-item label="报告日期">
         <el-date-picker
@@ -12,33 +12,15 @@
         />
       </el-form-item>
 
-      <el-form-item label="项目区" required>
-        <el-select
-          v-model="query.projectId"
-          placeholder="请选择项目区"
-          clearable
-          style="width: 200px"
-          @change="handleProjectChange"
-        >
-          <el-option
-            v-for="item in projectList"
-            :key="item.id"
-            :label="item.projectName"
-            :value="item.id"
-          />
-        </el-select>
-      </el-form-item>
-
       <el-form-item label="标段">
         <el-select
           v-model="query.tenderId"
           placeholder="全部标段"
           clearable
-          :disabled="!query.projectId"
           style="width: 160px"
         >
           <el-option
-            v-for="item in tenderList"
+            v-for="item in tenders"
             :key="item.id"
             :label="item.tenderName"
             :value="item.id"
@@ -62,7 +44,6 @@
     >
       <el-table-column type="index" label="编号" width="70" align="center" :index="indexMethod" />
       <el-table-column prop="gmtCreate" label="报告时间" min-width="160" align="center" />
-      <el-table-column prop="projectName" label="项目区" min-width="160" align="center" show-overflow-tooltip />
       <el-table-column prop="tenderName" label="标段" min-width="100" align="center" />
       <el-table-column prop="content" label="报告内容" min-width="280" show-overflow-tooltip />
       <el-table-column label="操作" width="90" align="center">
@@ -86,7 +67,6 @@
     <el-dialog v-model="detailVisible" title="日进度报告详情" width="520px">
       <el-descriptions :column="1" border size="small">
         <el-descriptions-item label="报告时间">{{ detailRow.gmtCreate || '--' }}</el-descriptions-item>
-        <el-descriptions-item label="项目区">{{ detailRow.projectName || '--' }}</el-descriptions-item>
         <el-descriptions-item label="标段">{{ detailRow.tenderName || '--' }}</el-descriptions-item>
         <el-descriptions-item label="报告内容">
           <p class="rate_content">{{ detailRow.content || '--' }}</p>
@@ -103,19 +83,16 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { getDailyPaperList } from '@/api/dailyPaper';
-import { getProjectList } from '@/api/project';
-import { getTendersList } from '@/api/tender';
+import { loadTenders, projectIdOf } from '@/utils/scope';
 
 const query = reactive({
   date: '',
-  projectId: '',
   tenderId: '',
   pageNum: 1,
   pageSize: 20,
 });
 
-const projectList = ref([]);
-const tenderList = ref([]);
+const tenders = ref([]);
 const tableData = ref([]);
 const total = ref(0);
 const loading = ref(false);
@@ -124,12 +101,11 @@ const detailVisible = ref(false);
 const detailRow = ref({});
 
 /**
- * 未查询前不显示「暂无数据」，而是提示必填项。
- * 契约 4 把 legacy「项目区为空默认取 1」的行为废止，projectId 为必传，
- * 所以这里用校验拦截请求，而不是带着空参数去打接口。
+ * 未查询前不显示「暂无数据」，而是提示先查询。
+ * 标段为查询维度，隐式 projectId 由标段反查得到，不在页面呈现。
  */
 const emptyText = computed(() => {
-  if (!searched.value) return '请选择项目区后点击查询';
+  if (!searched.value) return '点击查询后查看数据';
   return '暂无数据';
 });
 
@@ -137,32 +113,12 @@ function indexMethod (index) {
   return (query.pageNum - 1) * query.pageSize + index + 1;
 }
 
-async function loadProjects () {
-  const res = await getProjectList();
-  projectList.value = res.data || [];
-}
-
-async function loadTenders () {
-  // 项目区必传，未选时标段下拉直接清空，避免出现跨项目区的脏选项
-  if (!query.projectId) {
-    tenderList.value = [];
-    return;
-  }
-  const res = await getTendersList({ projectId: query.projectId });
-  tenderList.value = res.data || [];
-}
-
-function handleProjectChange () {
-  query.tenderId = '';
-  loadTenders();
-}
-
 async function loadList () {
   loading.value = true;
   try {
     const res = await getDailyPaperList({
       date: query.date,
-      projectId: query.projectId,
+      projectId: projectIdOf(query.tenderId, tenders.value),
       tenderId: query.tenderId,
       pageNum: query.pageNum,
       pageSize: query.pageSize,
@@ -181,8 +137,8 @@ async function loadList () {
 }
 
 function handleSearch () {
-  if (!query.projectId) {
-    ElMessage.warning('请选择项目区（接口要求 projectId 必传，不再默认取第 1 个项目区）');
+  if (!query.tenderId) {
+    ElMessage.warning('请选择标段');
     return;
   }
   query.pageNum = 1;
@@ -191,9 +147,7 @@ function handleSearch () {
 
 function handleReset () {
   query.date = '';
-  query.projectId = '';
   query.tenderId = '';
-  tenderList.value = [];
   tableData.value = [];
   total.value = 0;
   query.pageNum = 1;
@@ -206,7 +160,11 @@ function handleDetail (row) {
 }
 
 onMounted(() => {
-  loadProjects().catch(() => {});
+  loadTenders()
+    .then((data) => {
+      tenders.value = data;
+    })
+    .catch(() => {});
 });
 </script>
 
@@ -226,7 +184,12 @@ onMounted(() => {
 
 .rate_content {
   margin: 0;
+  padding: 8px 10px;
   line-height: 1.7;
   white-space: pre-wrap;
+  color: var(--muted);
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
 }
 </style>

@@ -25,7 +25,6 @@
 import { computed, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { Delete } from '@element-plus/icons-vue';
-import { deleteProject } from '@/api/project';
 import { deleteTender } from '@/api/tender';
 import { deleteProjectType } from '@/api/projectType';
 
@@ -36,13 +35,12 @@ import { deleteProjectType } from '@/api/projectType';
  * 组件 emit('deleted') 与父级 @deleted 一一对应。
  */
 const LEVELS = {
-  project: { label: '项目区', api: deleteProject },
   tender: { label: '标段', api: deleteTender },
   projectType: { label: '工程量', api: deleteProjectType },
 };
 
 const props = defineProps({
-  /** {level: 'project'|'tender'|'projectType', id, name, projectId?, tenderId?} */
+  /** {level: 'tender'|'projectType', id, name, tenderId?} */
   target: {
     type: Object,
     default: null,
@@ -94,32 +92,32 @@ async function handleConfirm () {
 .delete-dialog_body {
   padding: 4px 0 0;
   text-align: center;
-  border-top: 2px solid var(--el-color-primary);
+  border-top: 2px solid var(--red);
 }
 
 .delete-dialog_icon {
   margin-top: 16px;
   font-size: 32px;
-  color: var(--el-color-primary);
+  color: var(--red);
 }
 
 .delete-dialog_text {
   margin: 12px 0 4px;
   font-size: 14px;
-  color: #303133;
+  color: var(--text);
 }
 
 .delete-dialog_name {
   margin: 0 0 4px;
   font-size: 14px;
   font-weight: 600;
-  color: var(--el-color-primary);
+  color: var(--red);
   word-break: break-all;
 }
 
 .delete-dialog_tip {
   margin: 0 0 8px;
   font-size: 12px;
-  color: #909399;
+  color: var(--dim);
 }
 </style>

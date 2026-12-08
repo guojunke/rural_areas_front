@@ -9,7 +9,6 @@
   >
     <div v-if="context" class="pos_dialog">
       <el-descriptions :column="1" border size="small">
-        <el-descriptions-item label="项目区">{{ context.projectName || '--' }}</el-descriptions-item>
         <el-descriptions-item label="标段">{{ context.tenderName || '--' }}</el-descriptions-item>
         <el-descriptions-item label="工程量">{{ context.name || '--' }}</el-descriptions-item>
         <el-descriptions-item label="工程类型">{{ context.typeName || '--' }}</el-descriptions-item>
@@ -42,17 +41,18 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { UploadFilled } from '@element-plus/icons-vue';
 import { uploadPositionIcon } from '@/api/projectType';
+import { loadTenders, projectIdOf } from '@/utils/scope';
 
 const props = defineProps({
   visible: {
     type: Boolean,
     default: false,
   },
-  // {projectId, tenderId, proTypeId, typeName, type, ...}，proTypeId 即工程量 id
+  // {tenderId, proTypeId, typeName, type, ...}，proTypeId 即工程量 id
   context: {
     type: Object,
     default: null,
@@ -63,6 +63,11 @@ const emit = defineEmits(['update:visible', 'uploaded']);
 
 const fileList = ref([]);
 const submitting = ref(false);
+const tenders = ref([]);
+
+onMounted(() => {
+  loadTenders().then((list) => { tenders.value = list; }).catch(() => {});
+});
 
 function setVisible (value) {
   emit('update:visible', value);
@@ -106,7 +111,7 @@ async function handleSubmit () {
   submitting.value = true;
   try {
     await uploadPositionIcon({
-      projectId: ctx.projectId,
+      projectId: projectIdOf(ctx.tenderId, tenders.value),
       tenderId: ctx.tenderId,
       proTypeId: ctx.proTypeId,
       typeName: ctx.typeName,
@@ -135,15 +140,15 @@ async function handleSubmit () {
 
 .pos_upload_icon {
   font-size: 42px;
-  color: #c0c4cc;
+  color: var(--dim);
 }
 
 .pos_upload_text {
   font-size: 13px;
-  color: #606266;
+  color: var(--muted);
 
   em {
-    color: var(--el-color-primary);
+    color: var(--cyan);
     font-style: normal;
   }
 }
@@ -151,12 +156,15 @@ async function handleSubmit () {
 .pos_upload_tip {
   margin: 6px 0 0;
   font-size: 12px;
-  color: #909399;
+  color: var(--dim);
 
   code {
-    padding: 1px 4px;
-    background: #f2f3f5;
-    border-radius: 2px;
+    padding: 1px 6px;
+    font-family: var(--mono);
+    color: var(--cyan);
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 4px;
   }
 }
 </style>

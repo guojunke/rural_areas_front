@@ -40,16 +40,27 @@ const activeTab = ref('daily');
   gap: 12px;
 }
 
+.rate_head > span:first-child {
+  padding-left: 10px;
+  border-left: 3px solid var(--cyan);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
 .rate_head_tip {
   font-size: 12px;
   font-weight: 400;
-  color: #909399;
+  color: var(--dim);
 
   code {
-    padding: 1px 4px;
+    padding: 1px 6px;
+    font-family: var(--mono);
     font-size: 12px;
-    background: #f2f3f5;
-    border-radius: 2px;
+    color: var(--cyan);
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 4px;
   }
 }
 </style>

@@ -1,18 +1,23 @@
 /**
- * 菜单与业务路由的唯一来源：路径、中文名、图标、页面组件。
+ * 菜单与业务路由的唯一来源：路径、中文名、图标、分组、页面组件。
  * router/index.js 据此生成布局路由的 children，layout/Sidebar.vue 据此渲染菜单。
  * 单独成文件是为了断开 Sidebar -> router -> Layout -> Sidebar 的循环引用。
- *
- * legacy Menu 的 7 个链接里有 5 个少了前导斜杠（'NotifyManage'、'SceneVideo'、
- * 'TenderManage'、'UserManage'），还有一个大小写写错（'UploadLOcalImg'），
- * 相对路径导航静默失败。这里全部使用以 / 开头的绝对路径。
  */
 export const menuRoutes = [
+  {
+    path: '/Dashboard',
+    name: 'Dashboard',
+    title: '总览驾驶舱',
+    icon: 'Odometer',
+    group: '指挥中心',
+    component: () => import('@/views/Dashboard/index.vue'),
+  },
   {
     path: '/EngNumManage',
     name: 'EngNumManage',
     title: '工程量管理',
     icon: 'Grid',
+    group: '业务管理',
     component: () => import('@/views/EngNumManage/index.vue'),
   },
   {
@@ -20,6 +25,7 @@ export const menuRoutes = [
     name: 'EngRateManage',
     title: '工程进度管理',
     icon: 'TrendCharts',
+    group: '业务管理',
     component: () => import('@/views/EngRateManage/index.vue'),
   },
   {
@@ -27,6 +33,7 @@ export const menuRoutes = [
     name: 'UploadLocalImg',
     title: '上传定位图片',
     icon: 'Upload',
+    group: '业务管理',
     component: () => import('@/views/UploadLocalImg/index.vue'),
   },
   {
@@ -34,6 +41,7 @@ export const menuRoutes = [
     name: 'NotifyManage',
     title: '通知单管理',
     icon: 'Bell',
+    group: '业务管理',
     component: () => import('@/views/NotifyManage/index.vue'),
   },
   {
@@ -41,6 +49,7 @@ export const menuRoutes = [
     name: 'SceneVideo',
     title: '现场影音',
     icon: 'VideoCamera',
+    group: '业务管理',
     component: () => import('@/views/SceneVideo/index.vue'),
   },
   {
@@ -48,13 +57,34 @@ export const menuRoutes = [
     name: 'TenderManage',
     title: '标段资料管理',
     icon: 'Folder',
+    group: '业务管理',
     component: () => import('@/views/TenderManage/index.vue'),
+  },
+  {
+    path: '/PolicyDocument',
+    name: 'PolicyDocument',
+    title: '规范政策文件管理',
+    icon: 'Document',
+    group: '业务管理',
+    component: () => import('@/views/PolicyDocument/index.vue'),
   },
   {
     path: '/UserManage',
     name: 'UserManage',
     title: '用户管理',
     icon: 'User',
+    group: '系统设置',
     component: () => import('@/views/UserManage/index.vue'),
   },
 ];
+
+/** 按 group 分组，保持声明顺序 */
+export function groupedRoutes () {
+  const groups = new Map();
+  menuRoutes.forEach((item) => {
+    const key = item.group || '业务管理';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  });
+  return Array.from(groups, ([name, items]) => ({ name, items }));
+}

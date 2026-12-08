@@ -3,7 +3,8 @@
     v-model="visible"
     class="type-dialog"
     :title="isEdit ? '编辑工程量' : '新增工程量'"
-    width="560px"
+    width="760px"
+    :style="{ maxWidth: '95vw' }"
     :close-on-click-modal="false"
     append-to-body
     @closed="handleClosed"
@@ -69,6 +70,24 @@
         <span class="type-dialog_unit">元</span>
       </el-form-item>
 
+      <el-form-item label="经纬度">
+        <div class="type-dialog_inline">
+          <el-input
+            v-model.trim="form.dimension"
+            :maxlength="32"
+            placeholder="经度，如 116.397428"
+            class="type-dialog_coord"
+          />
+          <span class="type-dialog_coord_sep">,</span>
+          <el-input
+            v-model.trim="form.longitude"
+            :maxlength="32"
+            placeholder="纬度，如 39.90923"
+            class="type-dialog_coord"
+          />
+        </div>
+      </el-form-item>
+
       <el-form-item label="描述" prop="description">
         <!-- 契约 1.4：legacy 的 desc 是 MySQL 保留字，这里字段名一律 description，不出现 desc -->
         <el-input
@@ -79,6 +98,58 @@
           show-word-limit
           placeholder="请输入描述"
         />
+      </el-form-item>
+
+      <el-form-item label="环境图片">
+        <div class="type-dialog_upload">
+          <el-upload
+            v-model:file-list="environmentUploadFiles"
+            list-type="picture-card"
+            :auto-upload="false"
+            :limit="MAX_IMAGES"
+            accept="image/*"
+            multiple
+          >
+            <el-icon><Plus /></el-icon>
+            <div class="el-upload__text">选择环境图片</div>
+            <template #tip>
+              <div class="el-upload__tip">支持多张图片，保存工程量后自动上传</div>
+            </template>
+          </el-upload>
+          <div v-if="environmentImages.length" class="type-dialog_thumbs">
+            <div v-for="name in environmentImages" :key="`env-${name}`" class="type-dialog_thumb">
+              <el-image :src="getFileUrl(name)" fit="cover" :preview-src-list="imageUrls(environmentImages)" />
+              <span class="type-dialog_thumb_name" :title="name">{{ name }}</span>
+              <el-button link type="danger" size="small" @click="removeExistingImage('environment', name)">删除</el-button>
+            </div>
+          </div>
+        </div>
+      </el-form-item>
+
+      <el-form-item label="图纸图片">
+        <div class="type-dialog_upload">
+          <el-upload
+            v-model:file-list="drawingUploadFiles"
+            list-type="picture-card"
+            :auto-upload="false"
+            :limit="MAX_IMAGES"
+            accept="image/*"
+            multiple
+          >
+            <el-icon><Plus /></el-icon>
+            <div class="el-upload__text">选择图纸图片</div>
+            <template #tip>
+              <div class="el-upload__tip">支持多张图片，保存工程量后自动上传</div>
+            </template>
+          </el-upload>
+          <div v-if="drawingImages.length" class="type-dialog_thumbs">
+            <div v-for="name in drawingImages" :key="`drawing-${name}`" class="type-dialog_thumb">
+              <el-image :src="getFileUrl(name)" fit="cover" :preview-src-list="imageUrls(drawingImages)" />
+              <span class="type-dialog_thumb_name" :title="name">{{ name }}</span>
+              <el-button link type="danger" size="small" @click="removeExistingImage('drawing', name)">删除</el-button>
+            </div>
+          </div>
+        </div>
       </el-form-item>
     </el-form>
 
@@ -91,17 +162,26 @@
 
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
-import { ElMessage } from 'element-plus';
-import { addProjectType, getAllProjectType, updateProjectType } from '@/api/projectType';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { Plus } from '@element-plus/icons-vue';
+import {
+  addProjectType,
+  deleteProjectTypeImage,
+  getAllProjectType,
+  updateProjectType,
+  uploadProjectTypeImages,
+} from '@/api/projectType';
+import { getFileUrl } from '@/api/file';
 
 const MAX_NAME = 128;
 const MAX_STANDARDS = 128;
 const MAX_QUANTITY = 128;
 const MAX_DESCRIPTION = 512;
+const MAX_IMAGES = 20;
 
 /**
  * 契约 2.4 的按类型显示规则：
- * 坝 = 名称 + 规格(米)；路 = 名称 + 规格(路宽,米) + 数量(路长,米)；桥 = 名称 + 规格(桥宽,米) + 数量(桥长,米)；
+ * 坝 = 名称 + 合同规格(米)；路 = 名称 + 合同规格(路宽,米) + 工程量；桥 = 名称 + 桥宽(米) + 桥长(米)；
  * 井/塘/绿化/电/智能/其他 = 仅名称。
  * 字典里的 key 只有工程类型码是稳定的，nameLabel 只是输入框标题，未知类型自动退回「仅名称」。
  */
@@ -120,11 +200,11 @@ const SIZE_FIELDS = {
   },
   ROAD: {
     standards: { label: '合同规格', placeholder: '请输入路宽', unit: '米', number: true },
-    quantity: { label: '数量', placeholder: '请输入路长', unit: '米', number: true },
+    quantity: { label: '工程量', placeholder: '请输入工程量', unit: '', number: true },
   },
   BRIDGE: {
-    standards: { label: '合同规格', placeholder: '请输入桥宽', unit: '米', number: true },
-    quantity: { label: '数量', placeholder: '请输入桥长', unit: '米', number: true },
+    standards: { label: '桥宽', placeholder: '请输入桥宽', unit: '米', number: true },
+    quantity: { label: '桥长', placeholder: '请输入桥长', unit: '米', number: true },
   },
 };
 
@@ -134,7 +214,7 @@ const props = defineProps({
     type: Object,
     default: null,
   },
-  /** 所在的标段 / 项目区：{projectId, tenderId, projectName, tenderName} */
+  /** 所在标段：{projectId, tenderId, tenderName}（projectId 仅用于接口，界面不展示） */
   parent: {
     type: Object,
     default: () => ({}),
@@ -149,6 +229,11 @@ const formRef = ref();
 const submitting = ref(false);
 const typesLoading = ref(false);
 const typeOptions = ref([]);
+const savedId = ref(null);
+const environmentUploadFiles = ref([]);
+const drawingUploadFiles = ref([]);
+const environmentImages = ref([]);
+const drawingImages = ref([]);
 
 const form = reactive({
   type: '',
@@ -156,10 +241,17 @@ const form = reactive({
   standards: '',
   quantity: '',
   contractPrice: null,
+  dimension: '',
+  longitude: '',
   description: '',
 });
 
-const isEdit = computed(() => !!(props.record && props.record.id !== undefined && props.record.id !== null));
+// savedId：新增保存成功但图片上传失败时保留记录 id，再次提交走更新，避免重复新增
+const effectiveId = computed(() => {
+  if (props.record && props.record.id !== undefined && props.record.id !== null) return props.record.id;
+  return savedId.value;
+});
+const isEdit = computed(() => effectiveId.value !== null && effectiveId.value !== undefined);
 
 const schema = computed(() => {
   const size = SIZE_FIELDS[form.type] || {};
@@ -178,17 +270,43 @@ const rules = computed(() => {
       { max: MAX_NAME, message: `名称不超过 ${MAX_NAME} 个字`, trigger: 'blur' },
     ],
     description: [{ max: MAX_DESCRIPTION, message: `描述不超过 ${MAX_DESCRIPTION} 个字`, trigger: 'blur' }],
+    dimension: [
+      {
+        validator: (rule, value, callback) => {
+          if (value === '' || value === null || value === undefined) return callback();
+          const num = Number(value);
+          if (!Number.isFinite(num) || num < -180 || num > 180) {
+            return callback(new Error('经度应在 -180 ~ 180 之间'));
+          }
+          callback();
+        },
+        trigger: 'blur',
+      },
+    ],
+    longitude: [
+      {
+        validator: (rule, value, callback) => {
+          if (value === '' || value === null || value === undefined) return callback();
+          const num = Number(value);
+          if (!Number.isFinite(num) || num < -90 || num > 90) {
+            return callback(new Error('纬度应在 -90 ~ 90 之间'));
+          }
+          callback();
+        },
+        trigger: 'blur',
+      },
+    ],
   };
   if (schema.value.standards) {
     fieldRules.standards = [{ required: true, message: `请输入${schema.value.standards.placeholder}`, trigger: 'blur' }];
     if (schema.value.standards.number) {
-      fieldRules.standards.push({ pattern: /^\d+(\.\d+)?$/, message: '请输入数字（米）', trigger: 'blur' });
+      fieldRules.standards.push({ pattern: /^\d+(\.\d+)?$/, message: `请输入${schema.value.standards.label}（数字）`, trigger: 'blur' });
     }
   }
   if (schema.value.quantity) {
     fieldRules.quantity = [{ required: true, message: `请输入${schema.value.quantity.placeholder}`, trigger: 'blur' }];
     if (schema.value.quantity.number) {
-      fieldRules.quantity.push({ pattern: /^\d+(\.\d+)?$/, message: '请输入数字（米）', trigger: 'blur' });
+      fieldRules.quantity.push({ pattern: /^\d+(\.\d+)?$/, message: `请输入${schema.value.quantity.label}（数字）`, trigger: 'blur' });
     }
   }
   return fieldRules;
@@ -212,7 +330,12 @@ async function loadTypeOptions () {
 watch(visible, (opened) => {
   if (!opened) return;
   loadTypeOptions();
+  savedId.value = null;
+  environmentUploadFiles.value = [];
+  drawingUploadFiles.value = [];
   const source = props.record || {};
+  environmentImages.value = source.environmentImageList || [];
+  drawingImages.value = source.drawingImageList || [];
   form.type = source.type || '';
   form.name = source.name || '';
   form.standards = source.standards || '';
@@ -221,6 +344,8 @@ watch(visible, (opened) => {
     ? null
     : Number(source.contractPrice);
   form.description = source.description || '';
+  form.dimension = source.dimension || '';
+  form.longitude = source.longitude || '';
   formRef.value && formRef.value.clearValidate();
 });
 
@@ -233,11 +358,48 @@ watch(() => form.type, () => {
 
 function handleClosed () {
   submitting.value = false;
+  savedId.value = null;
+  environmentUploadFiles.value = [];
+  drawingUploadFiles.value = [];
+  environmentImages.value = [];
+  drawingImages.value = [];
   formRef.value && formRef.value.resetFields();
 }
 
 function orNull (value) {
   return value === '' || value === undefined || value === null ? null : value;
+}
+
+function imageUrls (names) {
+  return (names || []).map((name) => getFileUrl(name));
+}
+
+function selectedFiles (fileList) {
+  return (fileList || []).filter((item) => item.raw).map((item) => item.raw);
+}
+
+async function uploadCategoryFiles (proTypeId, category, fileList) {
+  const files = selectedFiles(fileList);
+  if (!files.length) return;
+  await uploadProjectTypeImages({ proTypeId, category, files });
+}
+
+async function removeExistingImage (category, name) {
+  const label = category === 'environment' ? '环境图片' : '图纸图片';
+  try {
+    await ElMessageBox.confirm(`确定删除这张${label}吗？`, '提示', { type: 'warning' });
+  } catch (error) {
+    return;
+  }
+  const targetList = category === 'environment' ? environmentImages : drawingImages;
+  const previous = [...targetList.value];
+  targetList.value = previous.filter((item) => item !== name);
+  try {
+    await deleteProjectTypeImage({ proTypeId: effectiveId.value, category, fileName: name });
+    ElMessage.success(`${label}已删除`);
+  } catch (error) {
+    targetList.value = previous;
+  }
 }
 
 async function handleSubmit () {
@@ -246,8 +408,8 @@ async function handleSubmit () {
 
   // 契约 2.4：父级 id 由所在节点决定。legacy 编辑时读 typeObj.tendersId / projectId，
   // 而 getBackendProjectIndex 返回的工程量行里根本没有这两个字段，更新会带 undefined。
-  const tenderId = (isEdit.value && props.record.tenderId) || props.parent.tenderId;
-  const projectId = (isEdit.value && props.record.projectId) || props.parent.projectId;
+  const tenderId = (props.record && props.record.tenderId) || props.parent.tenderId;
+  const projectId = (props.record && props.record.projectId) || props.parent.projectId;
   if (tenderId === undefined || projectId === undefined) {
     ElMessage.warning('缺少所属标段，请重新选择');
     return;
@@ -260,26 +422,38 @@ async function handleSubmit () {
     standards: schema.value.standards ? orNull(form.standards) : null,
     quantity: schema.value.quantity ? orNull(form.quantity) : null,
     contractPrice: form.contractPrice === null || form.contractPrice === undefined ? null : form.contractPrice,
+    dimension: orNull(form.dimension),
+    longitude: orNull(form.longitude),
     description: orNull(form.description),
     tenderId,
     projectId,
   };
-  if (isEdit.value) payload.id = props.record.id;
+  if (effectiveId.value !== null && effectiveId.value !== undefined) payload.id = effectiveId.value;
 
   submitting.value = true;
+  let mode = isEdit.value ? 'update' : 'add';
   try {
     // legacy 编辑用 FormData 把整行字段混进去提交，契约 2.4 明确只收表单自身字段 -> 走 JSON
-    if (isEdit.value) {
+    if (effectiveId.value !== null && effectiveId.value !== undefined) {
       await updateProjectType(payload);
       ElMessage.success('工程量更新成功');
     } else {
-      await addProjectType(payload);
+      const res = await addProjectType(payload);
+      savedId.value = res && res.data !== undefined ? res.data : null;
+      if (savedId.value === null) {
+        ElMessage.warning('工程量已保存，但未返回记录编号，图片暂未上传');
+        return;
+      }
+      mode = 'add';
       ElMessage.success('工程量新增成功');
     }
+
+    await uploadCategoryFiles(savedId.value || props.record.id, 'environment', environmentUploadFiles.value);
+    await uploadCategoryFiles(savedId.value || props.record.id, 'drawing', drawingUploadFiles.value);
     visible.value = false;
-    emit('saved', { mode: isEdit.value ? 'update' : 'add', tenderId, projectId });
+    emit('saved', { mode, tenderId, projectId });
   } catch (error) {
-    // 拦截器已提示
+    // 拦截器已提示；新增成功但图片上传失败时保留 savedId，下次提交走更新
   } finally {
     submitting.value = false;
   }
@@ -290,11 +464,13 @@ async function handleSubmit () {
 /* 弹窗内容通过 slot 渲染，自带本组件的 scope id；弹窗骨架（.el-dialog__body）不做覆盖 */
 .type-dialog_breadcrumb {
   margin-bottom: 12px;
-  padding: 6px 10px;
+  padding: 8px 10px;
   font-size: 13px;
-  color: #606266;
-  background: #f5f7fa;
-  border-radius: 4px;
+  color: var(--muted);
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--cyan);
+  border-radius: 6px;
 }
 
 .type-dialog_inline {
@@ -309,7 +485,7 @@ async function handleSubmit () {
 
 .type-dialog_unit {
   margin-left: 8px;
-  color: #909399;
+  color: var(--dim);
 }
 
 .type-dialog_price {
@@ -318,5 +494,50 @@ async function handleSubmit () {
   :deep(.el-input__inner) {
     text-align: left;
   }
+}
+
+.type-dialog_coord {
+  width: 200px;
+}
+
+.type-dialog_coord_sep {
+  margin: 0 10px;
+  color: var(--dim);
+}
+
+.type-dialog_upload {
+  width: 100%;
+}
+
+.type-dialog_thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.type-dialog_thumb {
+  width: 92px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel2);
+  text-align: center;
+
+  .el-image {
+    width: 100%;
+    height: 62px;
+    border-radius: 4px;
+  }
+}
+
+.type-dialog_thumb_name {
+  display: block;
+  overflow: hidden;
+  margin: 4px 0 2px;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

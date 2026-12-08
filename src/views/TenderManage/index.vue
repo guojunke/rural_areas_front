@@ -4,11 +4,11 @@
       <template #header>
         <div class="panel_header">
           <span class="panel_title">{{ route.meta.title }}</span>
-          <span class="panel_hint">资料挂在 项目区 → 标段 下，接口为契约 2.9 的 /api/tenderData/*</span>
+          <span class="panel_hint">资料挂在标段下，接口为契约 2.9 的 /api/tenderData/*</span>
         </div>
       </template>
 
-      <el-form class="filter_bar" :inline="true" label-width="0" @submit.prevent="handleSearch">
+      <el-form class="filter_bar" label-position="top" @submit.prevent="handleSearch">
         <el-form-item label="发布时间">
           <el-date-picker
             v-model="filters.date"
@@ -18,23 +18,6 @@
             clearable
             class="filter_date"
           />
-        </el-form-item>
-
-        <el-form-item label="项目区">
-          <el-select
-            v-model="filters.projectId"
-            placeholder="全部项目区"
-            clearable
-            class="filter_item"
-            @change="handleFilterProjectChange"
-          >
-            <el-option
-              v-for="item in projectList"
-              :key="item.id"
-              :label="item.projectName"
-              :value="item.id"
-            />
-          </el-select>
         </el-form-item>
 
         <el-form-item label="标段">
@@ -64,34 +47,31 @@
         <el-form-item>
           <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
           <el-button :icon="RefreshLeft" @click="handleReset">重置</el-button>
-          <el-button type="success" :icon="Plus" @click="openAdd">新增</el-button>
+          <el-button v-if="userStore.canWrite" type="success" :icon="Plus" @click="openAdd">新增</el-button>
         </el-form-item>
       </el-form>
 
-      <el-table v-loading="loading" :data="tableData" border stripe>
-        <el-table-column type="index" label="序号" width="70" align="center" :index="indexOf" />
-        <el-table-column prop="gmtCreate" label="发布时间" width="180" align="center">
+      <el-table v-loading="loading" :data="tableData" border stripe table-layout="auto">
+        <el-table-column type="index" label="序号" width="64" align="center" :index="indexOf" />
+        <el-table-column prop="gmtCreate" label="发布时间" min-width="150" align="center">
           <template #default="{ row }">{{ row.gmtCreate || '--' }}</template>
         </el-table-column>
-        <el-table-column prop="title" label="标题" min-width="150" align="center" show-overflow-tooltip>
+        <el-table-column prop="title" label="标题" min-width="130" align="center" show-overflow-tooltip>
           <template #default="{ row }">{{ row.title || '--' }}</template>
         </el-table-column>
-        <el-table-column prop="projectName" label="项目区" min-width="130" align="center" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.projectName || '--' }}</template>
-        </el-table-column>
-        <el-table-column prop="tenderName" label="标段" min-width="130" align="center" show-overflow-tooltip>
+        <el-table-column prop="tenderName" label="标段" min-width="110" align="center" show-overflow-tooltip>
           <template #default="{ row }">{{ row.tenderName || '--' }}</template>
         </el-table-column>
-        <el-table-column prop="type" label="类型" width="110" align="center">
+        <el-table-column prop="type" label="类型" min-width="100" align="center">
           <template #default="{ row }">{{ row.type || '--' }}</template>
         </el-table-column>
-        <el-table-column prop="remark" label="描述" min-width="180" show-overflow-tooltip>
+        <el-table-column prop="remark" label="描述" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">{{ row.remark || '--' }}</template>
         </el-table-column>
-        <el-table-column label="附件" width="80" align="center">
+        <el-table-column label="附件" width="72" align="center">
           <template #default="{ row }">{{ (row.fileNameList || []).length }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="140" align="center" fixed="right">
+        <el-table-column label="操作" width="130" align="center">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row)">查看</el-button>
             <el-popconfirm
@@ -103,7 +83,7 @@
               @confirm="handleDelete(row)"
             >
               <template #reference>
-                <el-button link type="danger">删除</el-button>
+                <el-button v-if="userStore.canWrite" link type="danger">删除</el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -126,32 +106,16 @@
       />
     </el-card>
 
-    <!-- 新增：项目区 + 标段 + 标题 + 类型 + 描述 + files（同名多部件，契约 2.9） -->
-    <el-dialog v-model="addVisible" title="新增标段资料" width="520px" @closed="resetForm">
+    <!-- 新增：标段 + 标题 + 类型 + 描述 + files（同名多部件，契约 2.9） -->
+    <el-dialog v-model="addVisible" title="新增标段资料" width="min(520px, 94vw)" @closed="resetForm">
       <el-form ref="addFormRef" :model="addForm" :rules="addRules" label-width="80px">
-        <el-form-item label="项目区" prop="projectId">
-          <el-select
-            v-model="addForm.projectId"
-            placeholder="请选择项目区"
-            class="dialog_item"
-            @change="handleAddProjectChange"
-          >
-            <el-option
-              v-for="item in projectList"
-              :key="item.id"
-              :label="item.projectName"
-              :value="item.id"
-            />
-          </el-select>
-        </el-form-item>
-
         <el-form-item label="标段" prop="tenderId">
           <el-select
             v-model="addForm.tenderId"
             placeholder="请选择标段"
             class="dialog_item"
             :loading="addTenderLoading"
-            :no-data-text="addForm.projectId ? '该项目区下暂无标段' : '请先选择项目区'"
+            no-data-text="暂无标段"
           >
             <el-option
               v-for="item in addTenderList"
@@ -204,9 +168,8 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="detailVisible" :title="detail && detail.title" width="560px">
+    <el-dialog v-model="detailVisible" :title="detail && detail.title" width="min(560px, 94vw)">
       <el-descriptions v-if="detail" :column="1" border size="small">
-        <el-descriptions-item label="项目区">{{ detail.projectName || '--' }}</el-descriptions-item>
         <el-descriptions-item label="标段">{{ detail.tenderName || '--' }}</el-descriptions-item>
         <el-descriptions-item label="发布时间">{{ detail.gmtCreate || '--' }}</el-descriptions-item>
         <el-descriptions-item label="类型">{{ detail.type || '--' }}</el-descriptions-item>
@@ -257,14 +220,15 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useUserStore } from '@/store/user';
 import { useRoute } from 'vue-router';
 import { Plus, RefreshLeft, Search, UploadFilled } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { addTenderData, deleteTenderData, listTenderData } from '@/api/tenderData';
-import { getProjectList } from '@/api/project';
-import { getTendersList } from '@/api/tender';
+import { loadTenders, projectIdOf } from '@/utils/scope';
 import { getFileUrl } from '@/api/file';
 
+const userStore = useUserStore();
 const ALL_LABEL = '全部';
 /** 契约 2.9：资料类型固定五项 */
 const DATA_TYPES = ['开工资料', '过程资料', '竣工资料', '付款资料', '验收资料'];
@@ -279,7 +243,6 @@ const filterTenderLoading = ref(false);
 const addTenderLoading = ref(false);
 const tableData = ref([]);
 const total = ref(0);
-const projectList = ref([]);
 const filterTenderList = ref([]);
 const addTenderList = ref([]);
 const addVisible = ref(false);
@@ -289,7 +252,6 @@ const addFormRef = ref();
 
 const filters = reactive({
   date: '',
-  projectId: '',
   tenderId: '',
   type: '',
 });
@@ -298,7 +260,6 @@ const page = reactive({
   pageSize: 20,
 });
 const addForm = reactive({
-  projectId: '',
   tenderId: '',
   title: '',
   type: '',
@@ -311,7 +272,6 @@ const detailFiles = computed(() => (detail.value && detail.value.fileNameList) |
 const imagePreviewList = computed(() => detailFiles.value.filter((name) => kindOf(name) === 'image'));
 
 const addRules = {
-  projectId: [{ required: true, message: '请选择项目区', trigger: 'change' }],
   tenderId: [{ required: true, message: '请选择标段', trigger: 'change' }],
   title: [{ required: true, message: '请输入标题', trigger: 'blur' }],
   type: [{ required: true, message: '请选择类型', trigger: 'change' }],
@@ -351,21 +311,10 @@ function indexOf (index) {
   return (page.pageNum - 1) * page.pageSize + index + 1;
 }
 
-async function getProjectListData () {
-  try {
-    const res = await getProjectList();
-    projectList.value = (res && res.data) || [];
-  } catch (e) {
-    projectList.value = [];
-  }
-}
-
-/** 级联取标段：projectId 为空时参数被 request.js 丢掉，等价于查全部标段 */
 async function fetchFilterTenders () {
   filterTenderLoading.value = true;
   try {
-    const res = await getTendersList({ projectId: filters.projectId });
-    filterTenderList.value = (res && res.data) || [];
+    filterTenderList.value = await loadTenders();
   } catch (e) {
     filterTenderList.value = [];
   } finally {
@@ -376,23 +325,12 @@ async function fetchFilterTenders () {
 async function fetchAddTenders () {
   addTenderLoading.value = true;
   try {
-    const res = await getTendersList({ projectId: addForm.projectId });
-    addTenderList.value = (res && res.data) || [];
+    addTenderList.value = await loadTenders();
   } catch (e) {
     addTenderList.value = [];
   } finally {
     addTenderLoading.value = false;
   }
-}
-
-function handleFilterProjectChange () {
-  filters.tenderId = '';
-  fetchFilterTenders();
-}
-
-function handleAddProjectChange () {
-  addForm.tenderId = '';
-  fetchAddTenders();
 }
 
 async function getList () {
@@ -402,7 +340,7 @@ async function getList () {
       pageNum: page.pageNum,
       pageSize: page.pageSize,
       date: filters.date,
-      projectId: filters.projectId,
+      projectId: projectIdOf(filters.tenderId, filterTenderList.value),
       tenderId: filters.tenderId,
       type: filters.type,
     });
@@ -429,7 +367,6 @@ function handleSizeChange () {
 
 function handleReset () {
   filters.date = '';
-  filters.projectId = '';
   filters.tenderId = '';
   filters.type = '';
   page.pageNum = 1;
@@ -444,7 +381,6 @@ function openAdd () {
 }
 
 function resetForm () {
-  addForm.projectId = '';
   addForm.tenderId = '';
   addForm.title = '';
   addForm.type = '';
@@ -463,7 +399,7 @@ async function handleAdd () {
     const files = addForm.fileList.map((item) => item.raw).filter(Boolean);
     await addTenderData({
       title: addForm.title,
-      projectId: addForm.projectId,
+      projectId: projectIdOf(addForm.tenderId, addTenderList.value),
       tenderId: addForm.tenderId,
       type: addForm.type,
       remark: addForm.remark,
@@ -497,7 +433,6 @@ async function handleDelete (row) {
 }
 
 onMounted(() => {
-  getProjectListData();
   fetchFilterTenders();
   getList();
 });
@@ -511,40 +446,84 @@ onMounted(() => {
 }
 
 .panel_title {
+  padding-left: 10px;
+  border-left: 3px solid var(--cyan);
   font-size: 16px;
   font-weight: 600;
+  letter-spacing: 0.3px;
 }
 
 .panel_hint {
   font-size: 12px;
-  color: #909399;
+  color: var(--dim);
 }
 
 .filter_bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0 12px;
   margin-bottom: 4px;
+  padding: 10px 12px 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel2);
+
+  :deep(.el-form-item) {
+    margin-bottom: 10px;
+  }
+
+  /* label 在控件上方，独占一行，避免窄屏时文字被压到控件下方 */
+  :deep(.el-form-item__label) {
+    display: block;
+    float: none;
+    width: auto !important;
+    padding: 0 0 6px;
+    line-height: 1.4;
+  }
+
+  :deep(.el-form-item__content) {
+    margin-left: 0 !important;
+    line-height: normal;
+  }
 }
 
 .filter_item {
-  width: 180px;
+  width: clamp(130px, 16vw, 180px);
 }
 
 .filter_date {
-  width: 200px;
+  width: clamp(150px, 18vw, 200px);
 }
 
 .dialog_item {
-  width: 220px;
+  width: 100%;
+  max-width: 300px;
 }
 
 .pager {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 6px;
   margin-top: 16px;
+}
+
+/* 表格在窄屏内横向滚动，不撑破页面布局 */
+:deep(.el-table) {
+  width: 100%;
+}
+
+@media (max-width: 720px) {
+  .panel_header {
+    flex-direction: column;
+    gap: 4px;
+  }
 }
 
 .upload_tip {
   font-size: 12px;
-  color: #909399;
+  color: var(--dim);
 }
 
 .attachment_list {
@@ -555,11 +534,12 @@ onMounted(() => {
 }
 
 .attachment_link {
+  color: var(--cyan);
   word-break: break-all;
 }
 
 .attachment_empty {
-  color: #909399;
+  color: var(--dim);
 }
 
 .attachment_media {
@@ -572,14 +552,15 @@ onMounted(() => {
 .media_thumb {
   width: 96px;
   height: 96px;
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
 }
 
 .media_video {
   width: 220px;
   max-height: 140px;
-  background: #000;
-  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
 }
 </style>

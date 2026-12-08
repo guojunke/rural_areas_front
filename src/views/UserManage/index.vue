@@ -5,8 +5,8 @@
         <div class="panel_header">
           <span class="panel_title">{{ route.meta.title }}</span>
           <span class="panel_hint">
-            账号即手机号；超级管理员（角色 1）可不绑定项目区，其余角色必须绑定
-            <template v-if="!userStore.isSuperAdmin">（当前登录账号非超管，项目区锁定为本人所属项目区）</template>
+            账号即手机号；超级管理员（角色 1）可不绑定标段，其余角色必须绑定
+            <template v-if="!userStore.isSuperAdmin">（当前登录账号非超管，标段锁定为本人所属标段）</template>
           </span>
         </div>
       </template>
@@ -26,7 +26,7 @@
         <el-form-item>
           <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
           <el-button :icon="RefreshLeft" @click="handleReset">重置</el-button>
-          <el-button type="success" :icon="Plus" @click="openAdd">新增用户</el-button>
+          <el-button v-if="userStore.canWrite" type="success" :icon="Plus" @click="openAdd">新增用户</el-button>
         </el-form-item>
       </el-form>
 
@@ -41,16 +41,13 @@
         <el-table-column prop="roleName" label="角色" width="120" align="center">
           <template #default="{ row }">{{ row.roleName || roleNameOf(row.roleId) }}</template>
         </el-table-column>
-        <el-table-column prop="projectName" label="项目区" min-width="140" align="center" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.projectName || '--' }}</template>
-        </el-table-column>
         <!-- 契约 1.4：legacy 的 tendersName 列名统一为 tenderName -->
         <el-table-column prop="tenderName" label="标段" min-width="140" align="center" show-overflow-tooltip>
           <template #default="{ row }">{{ row.tenderName || '--' }}</template>
         </el-table-column>
         <el-table-column label="操作" width="200" align="center" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button v-if="userStore.canWrite" link type="primary" @click="openEdit(row)">编辑</el-button>
             <el-button link type="warning" @click="openResetPwd(row)">重置密码</el-button>
             <el-popconfirm
               title="确认删除该用户？"
@@ -61,7 +58,7 @@
               @confirm="handleDelete(row)"
             >
               <template #reference>
-                <el-button link type="danger">删除</el-button>
+                <el-button v-if="userStore.canWrite" link type="danger">删除</el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -123,30 +120,14 @@
           </el-select>
         </el-form-item>
 
-        <el-form-item label="项目区" prop="projectId">
-          <el-select
-            v-model="form.projectId"
-            :placeholder="projectRequired ? '请选择项目区' : '可不选（仅超管）'"
-            clearable
-            :disabled="projectLocked"
-            class="dialog_item"
-            @change="handleProjectChange"
-          >
-            <el-option
-              v-for="item in projectList"
-              :key="item.id"
-              :label="item.projectName"
-              :value="item.id"
-            />
-          </el-select>
-        </el-form-item>
-
         <el-form-item label="标段" prop="tenderId">
           <el-select
             v-model="form.tenderId"
-            placeholder="全部标段"
+            :placeholder="tenderRequired ? '请选择标段' : '可不选（仅超管）'"
             clearable
             :loading="tenderLoading"
+            :disabled="tenderLocked"
+            no-data-text="暂无标段"
             class="dialog_item"
           >
             <el-option
@@ -214,8 +195,7 @@ import {
   resetPassword,
   updateUser,
 } from '@/api/user';
-import { getProjectList } from '@/api/project';
-import { getTendersList } from '@/api/tender';
+import { loadTenders, projectIdOf } from '@/utils/scope';
 import { useUserStore } from '@/store/user';
 
 const MOBILE_REGEX = /^\d{11}$/;
@@ -229,7 +209,6 @@ const tenderLoading = ref(false);
 const tableData = ref([]);
 const total = ref(0);
 const roleMap = ref({});
-const projectList = ref([]);
 const tenderList = ref([]);
 const formVisible = ref(false);
 const isEdit = ref(false);
@@ -250,7 +229,6 @@ const form = reactive({
   mobile: '',
   password: '',
   roleId: '',
-  projectId: '',
   tenderId: '',
 });
 const pwdForm = reactive({
@@ -269,11 +247,11 @@ const roleOptions = computed(() => {
   return userStore.isSuperAdmin ? options : options.filter((item) => item.value !== 1);
 });
 
-/** 契约 2.1 / legacy 校验：角色 1 允许不绑定项目区，其余必填 */
-const projectRequired = computed(() => Number(form.roleId) !== 1);
-/** 数据范围（契约 4）：非超管只能把用户挂到自己所在的项目区 */
-const projectLocked = computed(
-  () => !userStore.isSuperAdmin && Boolean(userStore.userInfo && userStore.userInfo.projectId)
+/** 契约 2.1 / legacy 校验：角色 1 允许不绑定标段，其余必填 */
+const tenderRequired = computed(() => Number(form.roleId) !== 1);
+/** 数据范围（契约 4）：非超管只能把用户挂到自己所在的标段 */
+const tenderLocked = computed(
+  () => !userStore.isSuperAdmin && Boolean(userStore.userInfo && userStore.userInfo.tenderId)
 );
 
 const formRules = computed(() => ({
@@ -287,8 +265,8 @@ const formRules = computed(() => ({
     { min: 6, max: 32, message: '密码长度为 6-32 位', trigger: 'blur' },
   ],
   roleId: [{ required: true, message: '请选择角色', trigger: 'change' }],
-  projectId: projectRequired.value
-    ? [{ required: true, message: '非超级管理员必须选择项目区', trigger: 'change' }]
+  tenderId: tenderRequired.value
+    ? [{ required: true, message: '非超级管理员必须选择标段', trigger: 'change' }]
     : [],
 }));
 
@@ -330,30 +308,15 @@ async function getRoleMap () {
   }
 }
 
-async function getProjectListData () {
-  try {
-    const res = await getProjectList();
-    projectList.value = (res && res.data) || [];
-  } catch (e) {
-    projectList.value = [];
-  }
-}
-
 async function fetchTenderList () {
   tenderLoading.value = true;
   try {
-    const res = await getTendersList({ projectId: form.projectId });
-    tenderList.value = (res && res.data) || [];
+    tenderList.value = await loadTenders();
   } catch (e) {
     tenderList.value = [];
   } finally {
     tenderLoading.value = false;
   }
-}
-
-function handleProjectChange () {
-  form.tenderId = '';
-  fetchTenderList();
 }
 
 async function getList () {
@@ -397,23 +360,22 @@ function resetForm () {
   form.mobile = '';
   form.password = '';
   form.roleId = '';
-  form.projectId = '';
   form.tenderId = '';
   tenderList.value = [];
   formRef.value && formRef.value.clearValidate();
 }
 
-function applyProjectLock () {
-  if (projectLocked.value) {
-    form.projectId = Number(userStore.userInfo.projectId);
+function applyTenderLock () {
+  if (tenderLocked.value) {
+    form.tenderId = Number(userStore.userInfo.tenderId);
   }
 }
 
 function openAdd () {
   resetForm();
   isEdit.value = false;
-  applyProjectLock();
-  if (form.projectId) fetchTenderList();
+  applyTenderLock();
+  fetchTenderList();
   formVisible.value = true;
 }
 
@@ -424,9 +386,8 @@ function openEdit (row) {
   form.username = row.username || '';
   form.mobile = row.mobile || '';
   form.roleId = row.roleId === undefined || row.roleId === null ? '' : Number(row.roleId);
-  form.projectId = row.projectId === undefined || row.projectId === null ? '' : Number(row.projectId);
   form.tenderId = row.tenderId === undefined || row.tenderId === null ? '' : Number(row.tenderId);
-  applyProjectLock();
+  applyTenderLock();
   fetchTenderList();
   formVisible.value = true;
 }
@@ -443,7 +404,7 @@ async function handleSubmit () {
         username: form.username,
         mobile: form.mobile,
         roleId: form.roleId,
-        projectId: form.projectId,
+        projectId: projectIdOf(form.tenderId, tenderList.value),
         tenderId: form.tenderId,
       });
       ElMessage.success('修改成功');
@@ -453,7 +414,7 @@ async function handleSubmit () {
         mobile: form.mobile,
         password: form.password,
         roleId: form.roleId,
-        projectId: form.projectId,
+        projectId: projectIdOf(form.tenderId, tenderList.value),
         tenderId: form.tenderId,
       });
       ElMessage.success('添加成功');
@@ -515,7 +476,6 @@ async function handleDelete (row) {
 
 onMounted(() => {
   getRoleMap();
-  getProjectListData();
   getList();
 });
 </script>
@@ -528,17 +488,24 @@ onMounted(() => {
 }
 
 .panel_title {
+  padding-left: 10px;
+  border-left: 3px solid var(--cyan);
   font-size: 16px;
   font-weight: 600;
+  letter-spacing: 0.3px;
 }
 
 .panel_hint {
   font-size: 12px;
-  color: #909399;
+  color: var(--dim);
 }
 
 .filter_bar {
   margin-bottom: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel2);
 }
 
 .filter_keyword {

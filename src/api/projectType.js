@@ -12,7 +12,7 @@ export function getAllProjectType () {
   });
 }
 
-/** GET /api/projectType/getByTenderId  params: {tenderId}  ->  [{id, type, typeName, name, standards, quantity, contractPrice, description}] */
+/** GET /api/projectType/getByTenderId  params: {tenderId}  ->  [{id, type, typeName, name, standards, quantity, contractPrice, description, dimension, longitude, environmentImageList, drawingImageList}] */
 export function getProjectTypeByTenderId (params) {
   return request({
     url: '/projectType/getByTenderId',
@@ -21,7 +21,8 @@ export function getProjectTypeByTenderId (params) {
   });
 }
 
-/** POST /api/projectType/add  data: {type, name, standards, quantity, contractPrice, description, tenderId, projectId} */
+/** POST /api/projectType/add  data: {type, name, standards, quantity, contractPrice, description, dimension, longitude, tenderId, projectId}  ->  新增工程量 id
+ *  dimension=经度、longitude=纬度（沿用旧系统列名，选填） */
 export function addProjectType (data) {
   return request({
     url: '/projectType/add',
@@ -80,5 +81,33 @@ export function uploadPositionIcon (payload = {}) {
     url: '/projectType/uploadPositionIcon',
     method: 'post',
     data: formData,
+  });
+}
+
+/**
+ * 工程量环境图片 / 图纸图片上传（multipart）。
+ * @param {Object} payload {proTypeId, category:'environment'|'drawing', files:File[]}
+ */
+export function uploadProjectTypeImages (payload = {}) {
+  const { proTypeId, category, files = [] } = payload;
+  const formData = new FormData();
+  files.forEach((file) => {
+    formData.append('files', file);
+  });
+  formData.append('proTypeId', proTypeId);
+  formData.append('category', category);
+  return request({
+    url: '/projectType/uploadImages',
+    method: 'post',
+    data: formData,
+  });
+}
+
+/** DELETE 语义用 POST 承载：删除工程量单张环境图片 / 图纸图片。 */
+export function deleteProjectTypeImage (payload = {}) {
+  return request({
+    url: '/projectType/deleteImage',
+    method: 'post',
+    data: payload,
   });
 }
