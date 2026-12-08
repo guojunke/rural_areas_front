@@ -215,8 +215,18 @@ function pruneExpanded () {
   expanded.value = new Set([...expanded.value].filter((key) => alive.has(key)));
 }
 
+/**
+ * 返回 tree 中的原始标段节点（tenderTree 是 flattenTenders 生成的副本，
+ * 直接改副本不会触发界面更新，刷新工程量时必须改这里）。
+ */
 function findTender (tenderId) {
-  return tenderTree.value.find((tender) => String(tender.id) === String(tenderId)) || null;
+  for (const project of tree.value || []) {
+    const hit = (project.tenderList || []).find(
+      (tender) => String(tender.id) === String(tenderId)
+    );
+    if (hit) return hit;
+  }
+  return null;
 }
 
 /* ------------------------------ 数据加载 ------------------------------ */
@@ -320,7 +330,7 @@ async function handleDeleted (target) {
   await loadTenderOptions();
 }
 
-/** 工程量只影响单个标段，用 getByTenderId 精准刷新 */
+/** 工程量只影响单个标段，用 getByTenderId 精准刷新原始树节点 */
 async function refreshTenderTypes (tenderId) {
   if (tenderId === undefined || tenderId === null || tenderId === '') {
     await loadTree();
