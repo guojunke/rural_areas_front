@@ -5,7 +5,7 @@
         <div class="panel_header">
           <span class="panel_title">{{ route.meta.title }}</span>
           <span class="panel_hint">
-            账号支持手机号或自定义账号；施工单位必须绑定标段，超级管理员、业主和监理可不绑定
+            登录账号用于登录（手机号或自定义账号，如 2026002）；姓名仅用于显示，请勿填反；施工单位必须绑定标段
             <template v-if="!userStore.isSuperAdmin">（当前登录账号非超管，标段锁定为本人所属标段）</template>
           </span>
         </div>
@@ -90,14 +90,14 @@
     >
       <el-form ref="formRef" :model="form" :rules="formRules" label-width="80px">
         <el-form-item label="姓名" prop="username">
-          <el-input v-model.trim="form.username" maxlength="20" placeholder="请输入姓名" clearable />
+          <el-input v-model.trim="form.username" maxlength="20" placeholder="仅用于显示，如：张三" clearable />
         </el-form-item>
 
-        <el-form-item label="账号" prop="mobile">
+        <el-form-item label="登录账号" prop="mobile">
           <el-input
             v-model.trim="form.mobile"
             maxlength="64"
-            placeholder="请输入账号（手机号或自定义账号）"
+            placeholder="用于登录，如 2026002 或手机号"
             clearable
           />
         </el-form-item>
