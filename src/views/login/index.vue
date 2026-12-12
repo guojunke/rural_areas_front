@@ -14,11 +14,11 @@
         class="login-form"
         @submit.prevent="handleSubmit"
       >
-        <el-form-item label="手机号 / 账号" prop="mobile">
+        <el-form-item label="账号 / 手机号" prop="mobile">
           <el-input
             v-model.trim="form.mobile"
-            :maxlength="20"
-            placeholder="请输入管理员分配的手机号"
+            :maxlength="64"
+            placeholder="请输入管理员分配的账号（手机号或自定义账号）"
             :prefix-icon="User"
             clearable
             @focus="clearError"
@@ -72,7 +72,7 @@ const form = reactive({
 });
 
 const rules = {
-  mobile: [{ required: true, message: '请输入账号（手机号）', trigger: 'blur' }],
+  mobile: [{ required: true, message: '请输入账号', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
 };
 

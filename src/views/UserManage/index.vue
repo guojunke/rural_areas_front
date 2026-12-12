@@ -5,7 +5,7 @@
         <div class="panel_header">
           <span class="panel_title">{{ route.meta.title }}</span>
           <span class="panel_hint">
-            账号即手机号；超级管理员（角色 1）可不绑定标段，其余角色必须绑定
+            账号支持手机号或自定义账号；施工单位必须绑定标段，超级管理员、业主和监理可不绑定
             <template v-if="!userStore.isSuperAdmin">（当前登录账号非超管，标段锁定为本人所属标段）</template>
           </span>
         </div>
@@ -35,7 +35,7 @@
         <el-table-column prop="username" label="姓名" min-width="110" align="center" show-overflow-tooltip>
           <template #default="{ row }">{{ row.username || '--' }}</template>
         </el-table-column>
-        <el-table-column prop="mobile" label="账号" width="140" align="center">
+        <el-table-column prop="mobile" label="账号" min-width="140" align="center" show-overflow-tooltip>
           <template #default="{ row }">{{ row.mobile || '--' }}</template>
         </el-table-column>
         <el-table-column prop="roleName" label="角色" width="120" align="center">
@@ -96,8 +96,8 @@
         <el-form-item label="账号" prop="mobile">
           <el-input
             v-model.trim="form.mobile"
-            maxlength="11"
-            placeholder="请输入 11 位手机号"
+            maxlength="64"
+            placeholder="请输入账号（手机号或自定义账号）"
             clearable
           />
         </el-form-item>
@@ -198,7 +198,7 @@ import {
 import { loadTenders, projectIdOf } from '@/utils/scope';
 import { useUserStore } from '@/store/user';
 
-const MOBILE_REGEX = /^\d{11}$/;
+const ACCOUNT_MAX_LENGTH = 64;
 
 const route = useRoute();
 const userStore = useUserStore();
@@ -258,7 +258,7 @@ const formRules = computed(() => ({
   username: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
   mobile: [
     { required: true, message: '请输入账号', trigger: 'blur' },
-    { pattern: MOBILE_REGEX, message: '账号须为 11 位数字手机号', trigger: 'blur' },
+    { max: ACCOUNT_MAX_LENGTH, message: `账号最多 ${ACCOUNT_MAX_LENGTH} 个字符`, trigger: 'blur' },
   ],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
