@@ -5,7 +5,7 @@
         <div class="panel_header">
           <span class="panel_title">{{ route.meta.title }}</span>
           <span class="panel_hint">
-            登录账号用于登录（手机号或自定义账号，如 2026002）；姓名仅用于显示，请勿填反；施工单位必须绑定标段
+            登录账号用于登录（手机号或自定义账号，如 2026002）；姓名仅用于显示，请勿填反；施工单位和监理必须绑定标段才能查看本标段数据
             <template v-if="!userStore.isSuperAdmin">（当前登录账号非超管，标段锁定为本人所属标段）</template>
           </span>
         </div>

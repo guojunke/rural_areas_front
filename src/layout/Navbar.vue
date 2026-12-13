@@ -69,6 +69,7 @@ import {
   VideoCamera,
 } from '@element-plus/icons-vue';
 import { menuRoutes } from '@/router/menu';
+import { logout as logoutApi } from '@/api/user';
 import { useThemeStore } from '@/store/theme';
 import { useUserStore } from '@/store/user';
 
@@ -120,7 +121,12 @@ function onGlobalKey (event) {
   }
 }
 
-function handleLogout () {
+async function handleLogout () {
+  try {
+    await logoutApi();
+  } catch (e) {
+    // 退出以本地状态为准，接口失败不阻塞跳转
+  }
   userStore.logout();
   router.replace('/login');
 }

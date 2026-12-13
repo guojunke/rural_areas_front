@@ -59,4 +59,18 @@ router.beforeEach((to) => {
   return true;
 });
 
+/**
+ * 发版后旧页面仍引用旧 chunk 时，动态 import 会拿到 HTML 回落内容并解析失败。
+ * 这里只针对这类资源加载错误自动刷新一次，5 秒内不重复刷新，避免死循环。
+ */
+router.onError((error) => {
+  const message = String((error && error.message) || error || '');
+  if (!/dynamically imported module|module script failed|unexpected token '<'/i.test(message)) return;
+  const key = 'rural_asset_reload_at';
+  const last = Number(window.sessionStorage.getItem(key) || 0);
+  if (Date.now() - last < 5000) return;
+  window.sessionStorage.setItem(key, String(Date.now()));
+  window.location.reload();
+});
+
 export default router;

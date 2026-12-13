@@ -14,6 +14,15 @@ export function login (data) {
   });
 }
 
+/** POST /api/user/logout —— 清除文件下载鉴权用的 HttpOnly Cookie */
+export function logout () {
+  return request({
+    url: '/user/logout',
+    method: 'post',
+    silent: true,
+  });
+}
+
 /** POST /api/user/getPages  ->  分页 {dataList, total}；行 {id,username,mobile,roleId,roleName,projectId,projectName,tenderId,tenderName} */
 export function getPages (data) {
   return request({
