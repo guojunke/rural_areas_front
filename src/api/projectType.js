@@ -12,7 +12,7 @@ export function getAllProjectType () {
   });
 }
 
-/** GET /api/projectType/getByTenderId  params: {tenderId}  ->  [{id, type, typeName, name, standards, quantity, contractPrice, description, dimension, longitude, environmentImageList, drawingImageList}] */
+/** GET /api/projectType/getByTenderId  params: {tenderId}  ->  [{id, type, typeName, name, standards, quantity, contractPrice, description, dimension, longitude, environmentImageList, drawingImageList, recheckReportList}] */
 export function getProjectTypeByTenderId (params) {
   return request({
     url: '/projectType/getByTenderId',
@@ -85,8 +85,8 @@ export function uploadPositionIcon (payload = {}) {
 }
 
 /**
- * 工程量环境图片 / 图纸图片上传（multipart）。
- * @param {Object} payload {proTypeId, category:'environment'|'drawing', files:File[]}
+ * 工程量环境图片 / 图纸图片 / 复验报告上传（multipart）。
+ * @param {Object} payload {proTypeId, category:'environment'|'drawing'|'recheck', files:File[]}
  */
 export function uploadProjectTypeImages (payload = {}) {
   const { proTypeId, category, files = [] } = payload;
@@ -103,7 +103,7 @@ export function uploadProjectTypeImages (payload = {}) {
   });
 }
 
-/** DELETE 语义用 POST 承载：删除工程量单张环境图片 / 图纸图片。 */
+/** DELETE 语义用 POST 承载：删除工程量单个环境图片 / 图纸图片 / 复验报告附件。 */
 export function deleteProjectTypeImage (payload = {}) {
   return request({
     url: '/projectType/deleteImage',

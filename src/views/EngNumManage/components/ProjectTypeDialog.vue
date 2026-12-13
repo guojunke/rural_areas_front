@@ -151,6 +151,28 @@
           </div>
         </div>
       </el-form-item>
+
+      <el-form-item label="复验报告">
+        <div class="type-dialog_upload">
+          <el-upload
+            v-model:file-list="recheckUploadFiles"
+            :auto-upload="false"
+            :limit="MAX_REPORTS"
+            multiple
+          >
+            <el-button type="primary" plain><el-icon><Plus /></el-icon>选择文件或图片</el-button>
+            <template #tip>
+              <div class="el-upload__tip">支持 PDF、Word、图片等文件，最多 {{ MAX_REPORTS }} 个，保存工程量后自动上传</div>
+            </template>
+          </el-upload>
+          <div v-if="recheckReports.length" class="type-dialog_files">
+            <div v-for="name in recheckReports" :key="`recheck-${name}`" class="type-dialog_file">
+              <el-link :href="getFileUrl(name)" target="_blank" type="primary" :title="name">{{ name }}</el-link>
+              <el-button link type="danger" size="small" @click="removeExistingImage('recheck', name)">删除</el-button>
+            </div>
+          </div>
+        </div>
+      </el-form-item>
     </el-form>
 
     <template #footer>
@@ -178,6 +200,7 @@ const MAX_STANDARDS = 128;
 const MAX_QUANTITY = 128;
 const MAX_DESCRIPTION = 512;
 const MAX_IMAGES = 20;
+const MAX_REPORTS = 20;
 
 /**
  * 契约 2.4 的按类型显示规则：
@@ -232,8 +255,10 @@ const typeOptions = ref([]);
 const savedId = ref(null);
 const environmentUploadFiles = ref([]);
 const drawingUploadFiles = ref([]);
+const recheckUploadFiles = ref([]);
 const environmentImages = ref([]);
 const drawingImages = ref([]);
+const recheckReports = ref([]);
 
 const form = reactive({
   type: '',
@@ -333,9 +358,11 @@ watch(visible, (opened) => {
   savedId.value = null;
   environmentUploadFiles.value = [];
   drawingUploadFiles.value = [];
+  recheckUploadFiles.value = [];
   const source = props.record || {};
   environmentImages.value = source.environmentImageList || [];
   drawingImages.value = source.drawingImageList || [];
+  recheckReports.value = source.recheckReportList || [];
   form.type = source.type || '';
   form.name = source.name || '';
   form.standards = source.standards || '';
@@ -361,8 +388,10 @@ function handleClosed () {
   savedId.value = null;
   environmentUploadFiles.value = [];
   drawingUploadFiles.value = [];
+  recheckUploadFiles.value = [];
   environmentImages.value = [];
   drawingImages.value = [];
+  recheckReports.value = [];
   formRef.value && formRef.value.resetFields();
 }
 
@@ -385,13 +414,16 @@ async function uploadCategoryFiles (proTypeId, category, fileList) {
 }
 
 async function removeExistingImage (category, name) {
-  const label = category === 'environment' ? '环境图片' : '图纸图片';
+  const labels = { environment: '环境图片', drawing: '图纸图片', recheck: '复验报告' };
+  const label = labels[category] || '附件';
   try {
-    await ElMessageBox.confirm(`确定删除这张${label}吗？`, '提示', { type: 'warning' });
+    await ElMessageBox.confirm(`确定删除这个${label}吗？`, '提示', { type: 'warning' });
   } catch (error) {
     return;
   }
-  const targetList = category === 'environment' ? environmentImages : drawingImages;
+  const targetList = category === 'environment'
+    ? environmentImages
+    : category === 'drawing' ? drawingImages : recheckReports;
   const previous = [...targetList.value];
   targetList.value = previous.filter((item) => item !== name);
   try {
@@ -441,7 +473,7 @@ async function handleSubmit () {
       const res = await addProjectType(payload);
       savedId.value = res && res.data !== undefined ? res.data : null;
       if (savedId.value === null) {
-        ElMessage.warning('工程量已保存，但未返回记录编号，图片暂未上传');
+        ElMessage.warning('工程量已保存，但未返回记录编号，附件暂未上传');
         return;
       }
       mode = 'add';
@@ -450,6 +482,7 @@ async function handleSubmit () {
 
     await uploadCategoryFiles(savedId.value || props.record.id, 'environment', environmentUploadFiles.value);
     await uploadCategoryFiles(savedId.value || props.record.id, 'drawing', drawingUploadFiles.value);
+    await uploadCategoryFiles(savedId.value || props.record.id, 'recheck', recheckUploadFiles.value);
     visible.value = false;
     emit('saved', { mode, tenderId, projectId });
   } catch (error) {
@@ -539,5 +572,30 @@ async function handleSubmit () {
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.type-dialog_files {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.type-dialog_file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel2);
+
+  .el-link {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 </style>

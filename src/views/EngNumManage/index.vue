@@ -44,6 +44,7 @@
           <span class="eng-num_col">项目经理</span>
           <span class="eng-num_col eng-num_col_phone">项目经理电话</span>
           <span class="eng-num_col eng-num_col_coord">经纬度</span>
+          <span class="eng-num_col eng-num_col_report">复验报告</span>
           <span class="eng-num_col eng-num_col_action">操作</span>
         </div>
 
@@ -76,6 +77,7 @@
             <span class="eng-num_col" :title="tender.leader">{{ dash(tender.leader) }}</span>
             <span class="eng-num_col eng-num_col_phone" :title="tender.phone">{{ dash(tender.phone) }}</span>
             <span class="eng-num_col eng-num_col_coord">—</span>
+            <span class="eng-num_col eng-num_col_report">—</span>
             <span class="eng-num_col eng-num_col_action">
               <el-button v-if="userStore.canWrite" size="small" type="primary" @click="openTypeDialog(tender)">添加工程量</el-button>
               <el-button v-if="userStore.canWrite" size="small" type="success" @click="openTenderDialog(tender)">编辑</el-button>
@@ -102,6 +104,17 @@
               <span class="eng-num_col">—</span>
               <span class="eng-num_col eng-num_col_phone">—</span>
               <span class="eng-num_col eng-num_col_coord" :title="coordText(record)">{{ coordText(record) }}</span>
+              <span class="eng-num_col eng-num_col_report" :title="reportNames(record).join('\n')">
+                <template v-if="reportNames(record).length">
+                  <el-link :href="getFileUrl(reportNames(record)[0])" target="_blank" type="primary">
+                    {{ reportNames(record)[0] }}
+                  </el-link>
+                  <span v-if="reportNames(record).length > 1" class="eng-num_report_more">
+                    +{{ reportNames(record).length - 1 }}
+                  </span>
+                </template>
+                <template v-else>—</template>
+              </span>
               <span class="eng-num_col eng-num_col_action">
                 <el-button v-if="userStore.canWrite" size="small" type="success" @click="openTypeDialog(tender, record)">编辑</el-button>
                 <el-button v-if="userStore.canWrite" size="small" type="danger" @click="openDeleteDialog('projectType', record, tender)">删除</el-button>
@@ -135,6 +148,7 @@ import { ArrowRight, Plus } from '@element-plus/icons-vue';
 import { getBackendProjectIndex, getProjectList } from '@/api/project';
 import { getTendersList } from '@/api/tender';
 import { getProjectTypeByTenderId } from '@/api/projectType';
+import { getFileUrl } from '@/api/file';
 import { useUserStore } from '@/store/user';
 import { flattenTenders } from '@/utils/scope';
 import TenderDialog from './components/TenderDialog.vue';
@@ -173,6 +187,10 @@ const summary = computed(() => ({
 
 function dash (value) {
   return value === null || value === undefined || value === '' ? '—' : value;
+}
+
+function reportNames (row) {
+  return row && Array.isArray(row.recheckReportList) ? row.recheckReportList : [];
 }
 
 /** dimension=经度、longitude=纬度（沿用旧系统列名），两者都没填时显示占位符 */
@@ -356,7 +374,7 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-$grid-columns: minmax(240px, 1.5fr) 72px 100px 90px 104px minmax(150px, 1.1fr) 130px 90px 118px 140px 210px;
+$grid-columns: minmax(240px, 1.5fr) 72px 100px 90px 104px minmax(150px, 1.1fr) 130px 90px 118px 140px 150px 210px;
 
 .eng-num_header {
   display: flex;
@@ -422,7 +440,7 @@ $grid-columns: minmax(240px, 1.5fr) 72px 100px 90px 104px minmax(150px, 1.1fr) 1
   display: grid;
   grid-template-columns: $grid-columns;
   align-items: center;
-  min-width: 1180px;
+  min-width: 1330px;
   border-bottom: 1px solid var(--line);
 
   &.eng-num_row_head {
@@ -490,6 +508,16 @@ $grid-columns: minmax(240px, 1.5fr) 72px 100px 90px 104px minmax(150px, 1.1fr) 1
 
 .eng-num_col_coord {
   font-family: var(--mono);
+  font-size: 12px;
+}
+
+.eng-num_col_report {
+  min-width: 150px;
+}
+
+.eng-num_report_more {
+  margin-left: 4px;
+  color: var(--dim);
   font-size: 12px;
 }
 
