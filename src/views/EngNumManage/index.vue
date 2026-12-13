@@ -104,14 +104,19 @@
               <span class="eng-num_col">—</span>
               <span class="eng-num_col eng-num_col_phone">—</span>
               <span class="eng-num_col eng-num_col_coord" :title="coordText(record)">{{ coordText(record) }}</span>
-              <span class="eng-num_col eng-num_col_report" :title="reportNames(record).join('\n')">
+              <span class="eng-num_col eng-num_col_report">
                 <template v-if="reportNames(record).length">
-                  <el-link :href="getFileUrl(reportNames(record)[0])" target="_blank" type="primary">
-                    {{ reportNames(record)[0] }}
+                  <el-link
+                    v-for="(name, reportIndex) in reportNames(record)"
+                    :key="`report-${record.id}-${reportIndex}`"
+                    :href="getFileUrl(name)"
+                    target="_blank"
+                    type="primary"
+                    class="eng-num_report_link"
+                    :title="name"
+                  >
+                    {{ reportNames(record).length > 1 ? `${reportIndex + 1}. ` : '' }}{{ name }}
                   </el-link>
-                  <span v-if="reportNames(record).length > 1" class="eng-num_report_more">
-                    +{{ reportNames(record).length - 1 }}
-                  </span>
                 </template>
                 <template v-else>—</template>
               </span>
@@ -374,7 +379,7 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-$grid-columns: minmax(240px, 1.5fr) 72px 100px 90px 104px minmax(150px, 1.1fr) 130px 90px 118px 140px 150px 210px;
+$grid-columns: minmax(240px, 1.5fr) 72px 100px 90px 104px minmax(150px, 1.1fr) 130px 90px 118px 140px 190px 210px;
 
 .eng-num_header {
   display: flex;
@@ -440,7 +445,7 @@ $grid-columns: minmax(240px, 1.5fr) 72px 100px 90px 104px minmax(150px, 1.1fr) 1
   display: grid;
   grid-template-columns: $grid-columns;
   align-items: center;
-  min-width: 1330px;
+  min-width: 1370px;
   border-bottom: 1px solid var(--line);
 
   &.eng-num_row_head {
@@ -512,13 +517,24 @@ $grid-columns: minmax(240px, 1.5fr) 72px 100px 90px 104px minmax(150px, 1.1fr) 1
 }
 
 .eng-num_col_report {
-  min-width: 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 190px;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
 }
 
-.eng-num_report_more {
-  margin-left: 4px;
-  color: var(--dim);
+.eng-num_report_link {
+  display: block;
+  width: 100%;
+  justify-content: flex-start;
+  line-height: 1.4;
   font-size: 12px;
+  word-break: break-all;
+  text-align: left;
 }
 
 .eng-num_col_action {
