@@ -45,6 +45,14 @@ export const menuRoutes = [
     component: () => import('@/views/NotifyManage/index.vue'),
   },
   {
+    path: '/PrintManage',
+    name: 'PrintManage',
+    title: '资料打印',
+    icon: 'Printer',
+    group: '业务管理',
+    component: () => import('@/views/PrintManage/index.vue'),
+  },
+  {
     path: '/SceneVideo',
     name: 'SceneVideo',
     title: '现场影音',
