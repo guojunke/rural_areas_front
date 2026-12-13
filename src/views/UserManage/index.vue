@@ -6,7 +6,7 @@
           <span class="panel_title">{{ route.meta.title }}</span>
           <span class="panel_hint">
             登录账号用于登录（手机号或自定义账号，如 2026002）；姓名仅用于显示，请勿填反；施工单位和监理必须绑定标段才能查看本标段数据
-            <template v-if="!userStore.isSuperAdmin">（当前登录账号非超管，标段锁定为本人所属标段）</template>
+            <template v-if="!userStore.canViewAll">（当前账号数据范围受限，标段锁定为本人所属标段）</template>
           </span>
         </div>
       </template>
@@ -123,7 +123,7 @@
         <el-form-item label="标段" prop="tenderId">
           <el-select
             v-model="form.tenderId"
-            :placeholder="tenderRequired ? '请选择标段' : '可不选（仅超管）'"
+            :placeholder="tenderRequired ? '请选择标段' : '可不选（超管/业主）'"
             clearable
             :loading="tenderLoading"
             :disabled="tenderLocked"
@@ -247,11 +247,11 @@ const roleOptions = computed(() => {
   return userStore.isSuperAdmin ? options : options.filter((item) => item.value !== 1);
 });
 
-/** 契约 2.1 / legacy 校验：角色 1 允许不绑定标段，其余必填 */
-const tenderRequired = computed(() => Number(form.roleId) !== 1);
-/** 数据范围（契约 4）：非超管只能把用户挂到自己所在的标段 */
+/** 与后端 validateBinding 对齐：仅施工单位(3)、监理(4)必须绑定标段；超管(1)/业主(2)可不选 */
+const tenderRequired = computed(() => [3, 4].includes(Number(form.roleId)));
+/** 数据范围（契约 4）：只有数据范围受限的账号才锁定本人标段；超管/业主可选全部标段 */
 const tenderLocked = computed(
-  () => !userStore.isSuperAdmin && Boolean(userStore.userInfo && userStore.userInfo.tenderId)
+  () => !userStore.canViewAll && Boolean(userStore.userInfo && userStore.userInfo.tenderId)
 );
 
 const formRules = computed(() => ({
@@ -266,7 +266,7 @@ const formRules = computed(() => ({
   ],
   roleId: [{ required: true, message: '请选择角色', trigger: 'change' }],
   tenderId: tenderRequired.value
-    ? [{ required: true, message: '非超级管理员必须选择标段', trigger: 'change' }]
+    ? [{ required: true, message: '施工单位和监理必须选择标段', trigger: 'change' }]
     : [],
 }));
 

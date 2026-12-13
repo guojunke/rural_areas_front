@@ -34,6 +34,8 @@ export const useUserStore = defineStore('user', () => {
   const isSupervisor = computed(() => roleId.value === 4);
   // 仅超管(1)、业主(2)可写；施工单位(3)、监理(4)整站只读，隐藏所有新增/编辑/删除/上传/进度更新入口（后端仍会强制拦截写请求）
   const canWrite = computed(() => isSuperAdmin.value || isOwner.value);
+  // 数据范围：仅超管与业主可见全部标段；施工单位、监理限定在本人绑定标段
+  const canViewAll = computed(() => isSuperAdmin.value || isOwner.value);
   // 用户管理：超管与业主
   const canManageUsers = computed(() => isSuperAdmin.value || isOwner.value);
   const username = computed(() => (userInfo.value && userInfo.value.username) || '');
@@ -89,6 +91,7 @@ export const useUserStore = defineStore('user', () => {
     isContractor,
     isSupervisor,
     canWrite,
+    canViewAll,
     canManageUsers,
     username,
     setToken,
