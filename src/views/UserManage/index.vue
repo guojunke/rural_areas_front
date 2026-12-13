@@ -48,7 +48,7 @@
         <el-table-column label="操作" width="200" align="center" fixed="right">
           <template #default="{ row }">
             <el-button v-if="userStore.canWrite" link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button link type="warning" @click="openResetPwd(row)">重置密码</el-button>
+            <el-button v-if="userStore.canWrite" link type="warning" @click="openResetPwd(row)">重置密码</el-button>
             <el-popconfirm
               title="确认删除该用户？"
               width="220"

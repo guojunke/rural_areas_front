@@ -95,7 +95,7 @@
               </el-table-column>
               <el-table-column label="操作" width="110" align="center">
                 <template #default="{ row }">
-                  <el-button type="primary" link @click="openUpload(tender, row)">
+                  <el-button v-if="userStore.canWrite" type="primary" link @click="openUpload(tender, row)">
                     {{ iconsOf(row).length ? '添加图片' : '上传' }}
                   </el-button>
                 </template>
@@ -120,9 +120,11 @@ import { ElMessage } from 'element-plus';
 import { getAllProjectType, getProjectTypeByTenderId, getPositionIconList } from '@/api/projectType';
 import { loadTenders, projectIdOf } from '@/utils/scope';
 import { getFileUrl } from '@/api/file';
+import { useUserStore } from '@/store/user';
 import PositionIconDialog from './PositionIconDialog.vue';
 
 const route = useRoute();
+const userStore = useUserStore();
 
 const query = reactive({
   tenderId: '',
