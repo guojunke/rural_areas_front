@@ -402,6 +402,19 @@ html[data-theme='light'] .el-button--primary.is-text {
   color: var(--cyan) !important;
 }
 
+/* plain 按钮同样是透明底：常态用主题亮色文字保证可读（如工程量复验报告的“选择文件或图片”）；
+   hover/focus 时按钮会填充亮色实底，改回深色文字维持对比度 */
+.el-button--primary.is-plain,
+html[data-theme='light'] .el-button--primary.is-plain {
+  color: var(--cyan) !important;
+}
+.el-button--primary.is-plain:hover,
+.el-button--primary.is-plain:focus,
+html[data-theme='light'] .el-button--primary.is-plain:hover,
+html[data-theme='light'] .el-button--primary.is-plain:focus {
+  color: #04121f !important;
+}
+
 .el-input__wrapper,
 .el-select__wrapper,
 .el-textarea__inner {
