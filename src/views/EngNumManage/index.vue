@@ -519,22 +519,31 @@ $grid-columns: minmax(240px, 1.5fr) 72px 100px 90px 104px minmax(150px, 1.1fr) 1
 .eng-num_col_report {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 4px;
-  min-width: 190px;
-  overflow: visible;
-  white-space: normal;
-  text-overflow: clip;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
+/* 每个附件独占一行，超长名称单行省略号；完整名称由 el-link 的 title 在 hover 时显示 */
 .eng-num_report_link {
   display: block;
   width: 100%;
-  justify-content: flex-start;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   line-height: 1.4;
   font-size: 12px;
-  word-break: break-all;
   text-align: left;
+
+  :deep(.el-link__inner) {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
 }
 
 .eng-num_col_action {
