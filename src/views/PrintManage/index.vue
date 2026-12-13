@@ -197,6 +197,13 @@ const typeOptions = computed(() => {
   return codes.map((code) => ({ value: code, label: typeMap.value[code] || code }));
 });
 
+/** 工程量名称下拉：来自所选标段下的工程量，并按已选工程类型收敛（三级级联的末级）。 */
+const quantityOptions = computed(() => {
+  const list = quantityList.value || [];
+  const code = filters.proType;
+  return code ? list.filter((item) => item && item.type === code) : list;
+});
+
 function statusText (status) {
   const map = {
     pending: '待审核',
