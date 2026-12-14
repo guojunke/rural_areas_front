@@ -4,71 +4,9 @@
       <template #header>
         <div class="panel_header">
           <span class="panel_title">{{ route.meta.title }}</span>
-          <span class="panel_hint">按标段 / 工程类型 / 工程量级联筛选，汇总三类资料生成 Word 并打印</span>
+          <span class="panel_hint">汇总三类资料生成 Word 并打印（按时间正序）</span>
         </div>
       </template>
-
-      <!-- 三级级联筛选：标段 -> 工程类型 -> 工程量名称 -->
-      <el-form class="filter_bar" :inline="true" label-width="0" @submit.prevent="handleSearch">
-        <el-form-item label="标段">
-          <el-select
-            v-model="filters.tenderId"
-            placeholder="全部标段"
-            clearable
-            class="filter_item"
-            :loading="loadingTender"
-            @change="onTenderChange"
-          >
-            <el-option
-              v-for="item in tenders"
-              :key="item.id"
-              :label="item.tenderName || '--'"
-              :value="item.id"
-            />
-          </el-select>
-        </el-form-item>
-
-        <el-form-item label="工程类型">
-          <el-select
-            v-model="filters.proType"
-            placeholder="全部类型"
-            clearable
-            class="filter_item"
-            :disabled="!filters.tenderId"
-            @change="onProTypeChange"
-          >
-            <el-option
-              v-for="item in typeOptions"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            />
-          </el-select>
-        </el-form-item>
-
-        <el-form-item label="工程量名称">
-          <el-select
-            v-model="filters.proTypeId"
-            placeholder="全部工程量"
-            clearable
-            class="filter_item"
-            :loading="loadingQuantity"
-            :disabled="!filters.tenderId"
-          >
-            <el-option
-              v-for="item in quantityOptions"
-              :key="item.id"
-              :label="item.name || '--'"
-              :value="item.id"
-            />
-          </el-select>
-        </el-form-item>
-
-        <el-form-item>
-          <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
-          <el-button :icon="RefreshLeft" @click="handleReset">重置</el-button>
-        </el-form-item>
-      </el-form>
 
       <!-- 三个 Tab -->
       <el-tabs v-model="activeTab" class="print_tabs" @tab-change="handleTabChange">
@@ -84,17 +22,11 @@
         <el-table-column label="标题" prop="title" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">{{ row.title || '--' }}</template>
         </el-table-column>
-        <el-table-column label="内容" prop="content" min-width="240" show-overflow-tooltip>
+        <el-table-column label="内容" prop="content" min-width="260" show-overflow-tooltip>
           <template #default="{ row }">{{ row.content || '--' }}</template>
         </el-table-column>
-        <el-table-column label="标段" prop="tenderName" width="140" align="center" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.tenderName || '--' }}</template>
-        </el-table-column>
-        <el-table-column label="工程类型" prop="proTypeName" width="110" align="center">
-          <template #default="{ row }">{{ row.proTypeName || '--' }}</template>
-        </el-table-column>
-        <el-table-column label="工程量" prop="proQuantityName" width="140" align="center" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.proQuantityName || '--' }}</template>
+        <el-table-column label="填报人" prop="person" width="120" align="center" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.person || '--' }}</template>
         </el-table-column>
         <el-table-column label="图片" width="80" align="center">
           <template #default="{ row }">{{ row.imageCount || 0 }}</template>
@@ -153,27 +85,19 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, reactive, ref } from 'vue';
+import { nextTick, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { Document, Download, Printer, RefreshLeft, Search } from '@element-plus/icons-vue';
+import { Document, Download, Printer } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { renderAsync } from 'docx-preview';
 import { downloadWordBlob, generatePrintWord, listPrintRecords } from '@/api/print';
-import { getFileUrl } from '@/api/file';
-import { getAllProjectType, getProjectTypeByTenderId } from '@/api/projectType';
-import { loadTenders } from '@/utils/scope';
 
 const route = useRoute();
 
 const loading = ref(false);
-const loadingTender = ref(false);
-const loadingQuantity = ref(false);
 const wordLoading = ref(false);
 const tableData = ref([]);
 const total = ref(0);
-const tenders = ref([]);
-const typeMap = ref({});
-const quantityList = ref([]);
 const activeTab = ref('notice');
 
 const previewVisible = ref(false);
@@ -181,27 +105,9 @@ const previewLoading = ref(false);
 const docxContainer = ref(null);
 const currentBlob = ref(null);
 
-const filters = reactive({
-  tenderId: '',
-  proType: '',
-  proTypeId: '',
-});
 const page = reactive({
   pageNum: 1,
   pageSize: 20,
-});
-
-/** 工程类型下拉：由标段下的工程量去重得到，label 用后端类型中文名映射。 */
-const typeOptions = computed(() => {
-  const codes = [...new Set(quantityList.value.map((item) => item.type).filter(Boolean))];
-  return codes.map((code) => ({ value: code, label: typeMap.value[code] || code }));
-});
-
-/** 工程量名称下拉：来自所选标段下的工程量，并按已选工程类型收敛（三级级联的末级）。 */
-const quantityOptions = computed(() => {
-  const list = quantityList.value || [];
-  const code = filters.proType;
-  return code ? list.filter((item) => item && item.type === code) : list;
 });
 
 function statusText (status) {
@@ -221,14 +127,9 @@ function statusTagType (status) {
   return 'info';
 }
 
-/** 当前生效的筛选条件（拼接 tab 类别），供列表与 Word 共用。 */
+/** 当前生效的筛选条件（仅 tab 类别），供列表与 Word 共用。 */
 function currentParams (withPage) {
-  const params = {
-    category: activeTab.value,
-    tenderId: filters.tenderId,
-    proType: filters.proType,
-    proTypeId: filters.proTypeId,
-  };
+  const params = { category: activeTab.value };
   if (withPage) {
     params.pageNum = page.pageNum;
     params.pageSize = page.pageSize;
@@ -251,11 +152,6 @@ async function getList () {
   }
 }
 
-function handleSearch () {
-  page.pageNum = 1;
-  getList();
-}
-
 function handleSizeChange () {
   page.pageNum = 1;
   getList();
@@ -266,66 +162,10 @@ function handleTabChange () {
   getList();
 }
 
-function handleReset () {
-  filters.tenderId = '';
-  filters.proType = '';
-  filters.proTypeId = '';
-  quantityList.value = [];
-  page.pageNum = 1;
-  getList();
-}
-
-async function fetchTenders () {
-  loadingTender.value = true;
-  try {
-    tenders.value = await loadTenders();
-  } catch (e) {
-    tenders.value = [];
-  } finally {
-    loadingTender.value = false;
-  }
-}
-
-async function fetchTypeMap () {
-  try {
-    const res = await getAllProjectType();
-    typeMap.value = (res && res.data) || {};
-  } catch (e) {
-    typeMap.value = {};
-  }
-}
-
-async function fetchQuantities (tenderId) {
-  filters.proTypeId = '';
-  if (!tenderId) {
-    quantityList.value = [];
-    return;
-  }
-  loadingQuantity.value = true;
-  try {
-    const res = await getProjectTypeByTenderId({ tenderId });
-    quantityList.value = (res && res.data) || [];
-  } catch (e) {
-    quantityList.value = [];
-  } finally {
-    loadingQuantity.value = false;
-  }
-}
-
-function onTenderChange () {
-  fetchQuantities(filters.tenderId);
-}
-
-function onProTypeChange () {
-  // 类型变化时工程量可选范围由 computed 自动收敛；清除已选工程量避免条件冲突。
-  filters.proTypeId = '';
-}
-
-/** 生成 Word：取当前 tab + 级联条件，按时间正序生成。 */
+/** 生成 Word：汇总三类资料，按时间正序（不按 tab 过滤）。 */
 async function buildWord () {
   wordLoading.value = true;
   try {
-    // 需求：Word 汇总监理通知单 + 监理日志 + 施工日志，时间正序；此处不按 tab 过滤
     const params = currentParams(false);
     params.category = '';
     const blob = await generatePrintWord(params);
@@ -358,7 +198,7 @@ async function handleGenerateWord () {
 
 function handleDownload () {
   if (!currentBlob.value) return;
-  downloadWordBlob(currentBlob.value, `工程资料_${activeTab.value}_${Date.now()}.docx`);
+  downloadWordBlob(currentBlob.value, `工程资料_${Date.now()}.docx`);
 }
 
 /** 弹窗内打印：只打印 .docx-container 内容，隐藏后台界面。 */
@@ -384,7 +224,7 @@ function printPreview () {
   setTimeout(finish, 2000);
 }
 
-/** 列表操作列打印：先生成 Word 再打开预览打印。 */
+/** 列表操作列打印：先生成 Word 预览，再调用打印。 */
 async function handlePrint () {
   try {
     await buildWord();
@@ -406,8 +246,6 @@ async function handlePrint () {
 }
 
 onMounted(() => {
-  fetchTenders();
-  fetchTypeMap();
   getList();
 });
 </script>
@@ -430,18 +268,6 @@ onMounted(() => {
 .panel_hint {
   font-size: 12px;
   color: var(--dim);
-}
-
-.filter_bar {
-  margin-bottom: 4px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel2);
-}
-
-.filter_item {
-  width: 180px;
 }
 
 .print_tabs {

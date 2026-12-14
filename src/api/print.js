@@ -1,18 +1,16 @@
 /**
  * 打印资料模块：监理通知单 / 监理日志 / 施工日志 三合一归档打印。
  *
- * 后端由移动端写入的三类数据统一聚合，前端提供三级级联筛选、
- * Word 生成预览与浏览器打印。
+ * 后端由移动端写入的三类数据统一聚合，前端提供 Word 生成预览与浏览器打印。
  */
 import request from '@/utils/request';
 
 /**
  * GET /api/print/list
- * @param {Object} params {category, tenderId, proType, proTypeId, pageNum, pageSize}
+ * @param {Object} params {category, pageNum, pageSize}
  *  category: notice | supervision | construction；留空为全部
  * -> 分页，行 {key, category, categoryName, id, title, date, content, person,
- *    status, tenderId, tenderName, proType, proTypeName, proTypeId,
- *    proQuantityName, imageCount, images:[{fileName,url}]}
+ *    status, imageCount, images:[{fileName,url}]}
  */
 export function listPrintRecords (params) {
   return request({
