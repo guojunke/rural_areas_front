@@ -7,8 +7,9 @@ import request from '@/utils/request';
 
 /**
  * GET /api/print/list
- * @param {Object} params {category, pageNum, pageSize}
+ * @param {Object} params {category, startTime, endTime, pageNum, pageSize}
  *  category: notice | supervision | construction；留空为全部
+ *  startTime/endTime: yyyy-MM-dd，按提交时间(last_submit_at)筛选
  * -> 分页，行 {key, category, categoryName, id, title, date, content, person,
  *    status, imageCount, images:[{fileName,url}]}
  */
@@ -22,8 +23,10 @@ export function listPrintRecords (params) {
 
 /**
  * GET /api/print/word —— 生成 Word 文档（二进制流）。
+ * 传 key（`category:id`）时只生成该条记录（操作列「生成Word文档」使用）；
+ * 不传 key 时按当前 Tab + 时间范围对列表全部数据一次性生成（一键生成使用）。
  * 后端按时间正序生成，每页最多 4 张图片。
- * @param {Object} params 同 listPrintRecords 的筛选条件（不含分页）
+ * @param {Object} params {key} 或 {category, startTime, endTime}
  * @returns {Promise<Blob>} docx 二进制
  */
 export function generatePrintWord (params) {

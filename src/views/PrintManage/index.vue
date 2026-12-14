@@ -4,7 +4,7 @@
       <template #header>
         <div class="panel_header">
           <span class="panel_title">{{ route.meta.title }}</span>
-          <span class="panel_hint">汇总三类资料生成 Word 并打印（按时间正序）</span>
+          <span class="panel_hint">列表按提交时间倒序；生成 Word 按时间正序，每页最多 4 张图片</span>
         </div>
       </template>
 
@@ -14,6 +14,32 @@
         <el-tab-pane label="监理日志" name="supervision" />
         <el-tab-pane label="施工日志" name="construction" />
       </el-tabs>
+
+      <!-- 时间筛选 + 查询 + 一键生成 -->
+      <el-form class="filter_form" :inline="true" @submit.prevent>
+        <el-form-item label="提交时间">
+          <el-date-picker
+            v-model="dateRange"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            :clearable="true"
+          />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" :icon="Search" :loading="loading" @click="handleSearch">查询</el-button>
+        </el-form-item>
+        <el-form-item>
+          <el-button type="warning" :icon="Document" :loading="batchLoading" @click="handleBatchGenerate">
+            一键生成Word
+          </el-button>
+        </el-form-item>
+        <el-form-item>
+          <el-button :icon="RefreshLeft" @click="handleReset">重置</el-button>
+        </el-form-item>
+      </el-form>
 
       <el-table v-loading="loading" :data="tableData" border stripe>
         <el-table-column label="日期" prop="date" width="170" align="center">
@@ -37,11 +63,17 @@
           </template>
         </el-table-column>
         <el-table-column label="操作" width="240" align="center" fixed="right">
-          <template #default>
-            <el-button link type="primary" :icon="Document" :loading="wordLoading" @click="handleGenerateWord">
+          <template #default="{ row }">
+            <el-button
+              link
+              type="primary"
+              :icon="Document"
+              :loading="wordLoading && generatingKey === row.key"
+              @click="handleGenerateWord(row)"
+            >
               生成Word文档
             </el-button>
-            <el-button link type="success" :icon="Printer" @click="handlePrint">打印</el-button>
+            <el-button link type="success" :icon="Printer" @click="handlePrint(row)">打印</el-button>
           </template>
         </el-table-column>
         <template #empty>
@@ -65,7 +97,7 @@
     <!-- Word 预览弹窗：docx-preview 渲染，查看排版后可下载 / 打印 -->
     <el-dialog
       v-model="previewVisible"
-      title="Word 文档预览"
+      :title="previewTitle"
       width="900px"
       top="3vh"
       class="word-preview-dialog"
@@ -87,7 +119,7 @@
 <script setup>
 import { nextTick, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { Document, Download, Printer } from '@element-plus/icons-vue';
+import { Document, Download, Printer, RefreshLeft, Search } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { renderAsync } from 'docx-preview';
 import { downloadWordBlob, generatePrintWord, listPrintRecords } from '@/api/print';
@@ -96,12 +128,16 @@ const route = useRoute();
 
 const loading = ref(false);
 const wordLoading = ref(false);
+const batchLoading = ref(false);
+const generatingKey = ref('');
 const tableData = ref([]);
 const total = ref(0);
 const activeTab = ref('notice');
+const dateRange = ref([]);
 
 const previewVisible = ref(false);
 const previewLoading = ref(false);
+const previewTitle = ref('Word 文档预览');
 const docxContainer = ref(null);
 const currentBlob = ref(null);
 
@@ -127,9 +163,12 @@ function statusTagType (status) {
   return 'info';
 }
 
-/** 当前生效的筛选条件（仅 tab 类别），供列表与 Word 共用。 */
+/** 当前生效的筛选条件（Tab + 时间范围），列表与一键生成共用。 */
 function currentParams (withPage) {
   const params = { category: activeTab.value };
+  const [startTime, endTime] = dateRange.value || [];
+  if (startTime) params.startTime = startTime;
+  if (endTime) params.endTime = endTime;
   if (withPage) {
     params.pageNum = page.pageNum;
     params.pageSize = page.pageSize;
@@ -152,6 +191,17 @@ async function getList () {
   }
 }
 
+function handleSearch () {
+  page.pageNum = 1;
+  getList();
+}
+
+function handleReset () {
+  dateRange.value = [];
+  page.pageNum = 1;
+  getList();
+}
+
 function handleSizeChange () {
   page.pageNum = 1;
   getList();
@@ -162,35 +212,61 @@ function handleTabChange () {
   getList();
 }
 
-/** 生成 Word：汇总三类资料，按时间正序（不按 tab 过滤）。 */
-async function buildWord () {
-  wordLoading.value = true;
+/**
+ * 生成 Word：传 row 时按 key 只生成这一条；不传时按当前 Tab + 时间范围
+ * 对列表全部数据一次性生成（不受分页限制），后端按时间正序排版。
+ */
+async function buildWord (row, title) {
+  if (row) {
+    generatingKey.value = row.key;
+    wordLoading.value = true;
+  } else {
+    batchLoading.value = true;
+  }
   try {
-    const params = currentParams(false);
-    params.category = '';
+    const params = row ? { key: row.key } : currentParams(false);
     const blob = await generatePrintWord(params);
     currentBlob.value = blob;
+    previewTitle.value = title;
     return blob;
   } finally {
     wordLoading.value = false;
+    generatingKey.value = '';
+    batchLoading.value = false;
   }
 }
 
-async function handleGenerateWord () {
+async function renderPreview (blob) {
+  previewVisible.value = true;
+  previewLoading.value = true;
+  await nextTick();
+  await renderAsync(blob, docxContainer.value, null, {
+    className: 'docx-print-view',
+    inWrapper: true,
+    breakPages: true,
+    ignoreWidth: false,
+    ignoreHeight: false,
+  });
+}
+
+async function handleGenerateWord (row) {
   try {
-    await buildWord();
-    previewVisible.value = true;
-    previewLoading.value = true;
-    await nextTick();
-    await renderAsync(currentBlob.value, docxContainer.value, null, {
-      className: 'docx-print-view',
-      inWrapper: true,
-      breakPages: true,
-      ignoreWidth: false,
-      ignoreHeight: false,
-    });
+    const blob = await buildWord(row, '单条资料 Word 预览');
+    await renderPreview(blob);
   } catch (e) {
     ElMessage.error('Word 生成或预览失败');
+  } finally {
+    previewLoading.value = false;
+  }
+}
+
+/** 一键生成：按当前筛选条件生成列表全部数据（时间正序）。 */
+async function handleBatchGenerate () {
+  try {
+    const blob = await buildWord(null, '批量资料 Word 预览');
+    await renderPreview(blob);
+  } catch (e) {
+    ElMessage.error('一键生成 Word 失败');
   } finally {
     previewLoading.value = false;
   }
@@ -224,18 +300,12 @@ function printPreview () {
   setTimeout(finish, 2000);
 }
 
-/** 列表操作列打印：先生成 Word 预览，再调用打印。 */
-async function handlePrint () {
+/** 列表操作列打印：先生成该条资料的 Word 预览，再调用打印。 */
+async function handlePrint (row) {
+  previewLoading.value = false;
   try {
-    await buildWord();
-    previewVisible.value = true;
-    previewLoading.value = true;
-    await nextTick();
-    await renderAsync(currentBlob.value, docxContainer.value, null, {
-      className: 'docx-print-view',
-      inWrapper: true,
-      breakPages: true,
-    });
+    const blob = await buildWord(row, '单条资料 Word 预览');
+    await renderPreview(blob);
     previewLoading.value = false;
     await nextTick();
     printPreview();
@@ -272,6 +342,10 @@ onMounted(() => {
 
 .print_tabs {
   margin-bottom: 4px;
+}
+
+.filter_form {
+  margin-bottom: 8px;
 }
 
 .pager {
