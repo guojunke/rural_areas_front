@@ -4,7 +4,7 @@
       <template #header>
         <div class="panel_header">
           <span class="panel_title">{{ route.meta.title }}</span>
-          <span class="panel_hint">数据由监理端发起、施工单位回复后同步，后台仅支持查看</span>
+          <span class="panel_hint">数据由监理端发起、施工单位回复后同步{{ userStore.canWrite ? '，超管/业主可删除' : '，当前角色仅支持查看' }}</span>
         </div>
       </template>
 
@@ -71,9 +71,15 @@
         <el-table-column label="附件" width="70" align="center">
           <template #default="{ row }">{{ (row.fileNameList || []).length }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="90" align="center" fixed="right">
+        <el-table-column :label="'操作'" :width="userStore.canWrite ? 140 : 90" align="center" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row)">查看</el-button>
+            <el-button
+              v-if="userStore.canWrite"
+              link
+              type="danger"
+              @click="handleDelete(row)"
+            >删除</el-button>
           </template>
         </el-table-column>
         <template #empty>
@@ -137,12 +143,15 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { RefreshLeft, Search } from '@element-plus/icons-vue';
-import { getAdminNoticeDetail, listAdminNotice } from '@/api/adminNotice';
+import { deleteAdminNotice, getAdminNoticeDetail, listAdminNotice } from '@/api/adminNotice';
 import { getFileUrl } from '@/api/file';
+import { useUserStore } from '@/store/user';
 import { loadTenders, projectIdOf } from '@/utils/scope';
 
 const route = useRoute();
+const userStore = useUserStore();
 
 const STATUS_OPTIONS = [
   { label: '全部', value: '' },
@@ -239,6 +248,31 @@ async function openDetail (row) {
     detail.value = (res && res.data) || null;
   } catch (e) {
     detailVisible.value = false;
+  }
+}
+
+async function handleDelete (row) {
+  if (!userStore.canWrite) return;
+  const label = row.title ? `「${row.title}」` : `编号 ${row.serialNo || row.id}`;
+  try {
+    await ElMessageBox.confirm(`确定删除通知单 ${label} 吗？删除后不可恢复。`, '删除确认', {
+      type: 'warning',
+      confirmButtonText: '确定删除',
+      cancelButtonText: '取消',
+    });
+  } catch (e) {
+    return;
+  }
+  try {
+    await deleteAdminNotice(row.id);
+    ElMessage.success('删除成功');
+    // 删除后回到第一页重新拉取，避免当前页空列表
+    if (tableData.value.length === 1 && page.pageNum > 1) {
+      page.pageNum -= 1;
+    }
+    getList();
+  } catch (e) {
+    // 请求层已统一提示错误
   }
 }
 
