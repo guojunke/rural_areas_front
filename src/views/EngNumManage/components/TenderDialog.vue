@@ -8,24 +8,6 @@
     @closed="handleClosed"
   >
     <el-form ref="formRef" class="tender-dialog_form" :model="form" :rules="rules" label-width="100px" @submit.prevent>
-      <el-form-item label="所属项目区" prop="projectId">
-        <el-select
-          v-model="form.projectId"
-          placeholder="请选择所属项目区"
-          class="dialog_item"
-          :loading="projectLoading"
-          clearable
-          no-data-text="暂无项目区"
-        >
-          <el-option
-            v-for="item in projectList"
-            :key="item.id"
-            :label="item.projectName || '--'"
-            :value="item.id"
-          />
-        </el-select>
-      </el-form-item>
-
       <el-form-item label="标段名称" prop="tenderName">
         <el-input
           v-model.trim="form.tenderName"
@@ -70,7 +52,6 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { addTender, updateTender } from '@/api/tender';
-import { getProjectList } from '@/api/project';
 
 // 长度上限对齐后端 tender 表列定义（tender_name 128 / company 128 / leader 64 / phone 32 / title 1024）
 const MAX_NAME = 128;
@@ -98,10 +79,7 @@ const visible = defineModel({ type: Boolean, default: false });
 
 const formRef = ref();
 const submitting = ref(false);
-const projectLoading = ref(false);
-const projectList = ref([]);
 const form = reactive({
-  projectId: null,
   tenderName: '',
   company: '',
   leader: '',
@@ -111,22 +89,16 @@ const form = reactive({
 
 const isEdit = computed(() => !!(props.tender && props.tender.id !== undefined && props.tender.id !== null));
 
-/** 加载可选项目区列表，供"所属项目区"下拉使用 */
-async function loadProjectList () {
-  projectLoading.value = true;
-  try {
-    const res = await getProjectList();
-    projectList.value = (res && res.data) || [];
-  } catch (e) {
-    projectList.value = [];
-  } finally {
-    projectLoading.value = false;
+// 契约 1.4：统一 projectId，不再沿用 legacy 的 proId
+const projectId = computed(() => {
+  if (isEdit.value && props.tender.projectId !== undefined && props.tender.projectId !== null) {
+    return props.tender.projectId;
   }
-}
+  return props.parentProject && props.parentProject.id;
+});
 
 // legacy 完全没有校验，标段名可以空着提交；契约里 tender_name 是 NOT NULL，这里补上必填
 const rules = {
-  projectId: [{ required: true, message: '请选择所属项目区', trigger: 'change' }],
   tenderName: [
     { required: true, message: '请输入标段名称', trigger: 'blur' },
     { max: MAX_NAME, message: `标段名称不超过 ${MAX_NAME} 个字`, trigger: 'blur' },
@@ -140,12 +112,7 @@ const rules = {
 
 watch(visible, (opened) => {
   if (!opened) return;
-  loadProjectList();
   const source = props.tender || {};
-  // 编辑时带出标段自身归属；新增时默认带出父级归属，用户可改
-  form.projectId = source.projectId !== undefined && source.projectId !== null
-    ? source.projectId
-    : ((props.parentProject && props.parentProject.id) || null);
   form.tenderName = source.tenderName || '';
   form.company = source.company || '';
   form.leader = source.leader || '';
@@ -170,8 +137,8 @@ async function handleSubmit () {
 
   const payload = {
     tenderName: form.tenderName,
-    // 所属项目区由用户在弹窗中选择
-    projectId: form.projectId,
+    // 标段是最高维度：归属由后端自动补齐，界面不再强制要求
+    projectId: projectId.value || null,
     company: orNull(form.company),
     leader: orNull(form.leader),
     phone: orNull(form.phone),
