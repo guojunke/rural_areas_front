@@ -4,11 +4,11 @@
       <template #header>
         <div class="panel_header">
           <span class="panel_title">{{ route.meta.title }}</span>
-          <span class="panel_hint">通知单由移动端写入，后台仅支持查看与删除</span>
+          <span class="panel_hint">数据由监理端发起、施工单位回复后同步，后台仅支持查看</span>
         </div>
       </template>
 
-      <!-- 筛选区：标段 / 类型（契约 2.3） -->
+      <!-- 筛选区：标段 / 状态 -->
       <el-form class="filter_bar" :inline="true" label-width="0" @submit.prevent="handleSearch">
         <el-form-item label="标段">
           <el-select
@@ -27,10 +27,14 @@
           </el-select>
         </el-form-item>
 
-        <el-form-item label="类型">
-          <!-- "全部"用空串作值：request.js 会剔除空的 GET 参数，不会产生 type= -->
-          <el-select v-model="filters.type" class="filter_item">
-            <el-option v-for="item in typeOptions" :key="item" :label="item" :value="optionValue(item)" />
+        <el-form-item label="状态">
+          <el-select v-model="filters.status" class="filter_item">
+            <el-option
+              v-for="item in statusOptions"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
           </el-select>
         </el-form-item>
 
@@ -41,39 +45,35 @@
       </el-form>
 
       <el-table v-loading="loading" :data="tableData" border stripe>
-        <el-table-column prop="num" label="编号" width="120" align="center" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.num || '--' }}</template>
+        <el-table-column prop="serialNo" label="编号" width="90" align="center">
+          <template #default="{ row }">{{ row.serialNo || '--' }}</template>
         </el-table-column>
         <el-table-column prop="tenderName" label="标段" min-width="140" align="center" show-overflow-tooltip>
           <template #default="{ row }">{{ row.tenderName || '--' }}</template>
         </el-table-column>
-        <el-table-column prop="type" label="通知单类型" width="120" align="center">
-          <template #default="{ row }">{{ row.type || '--' }}</template>
+        <el-table-column prop="title" label="通知事项" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.title || '--' }}</template>
         </el-table-column>
-        <el-table-column prop="proTypeName" label="工程" width="100" align="center">
-          <template #default="{ row }">{{ row.proTypeName || '--' }}</template>
+        <el-table-column prop="statusName" label="状态" width="100" align="center">
+          <template #default="{ row }">
+            <el-tag :type="statusTagType(row.status)" size="small">{{ row.statusName || '--' }}</el-tag>
+          </template>
         </el-table-column>
         <el-table-column prop="content" label="内容" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">{{ row.content || '--' }}</template>
         </el-table-column>
-        <el-table-column label="附件" width="80" align="center">
-          <template #default="{ row }">{{ attachmentCount(row) }}</template>
+        <el-table-column prop="issuerName" label="发起人" width="110" align="center">
+          <template #default="{ row }">{{ row.issuerName || '--' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="140" align="center" fixed="right">
+        <el-table-column prop="submitTime" label="最近提交" width="160" align="center">
+          <template #default="{ row }">{{ row.submitTime || '--' }}</template>
+        </el-table-column>
+        <el-table-column label="附件" width="70" align="center">
+          <template #default="{ row }">{{ (row.fileNameList || []).length }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="90" align="center" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row)">查看</el-button>
-            <el-popconfirm
-              title="确认删除该通知单？"
-              width="220"
-              confirm-button-text="删除"
-              cancel-button-text="取消"
-              confirm-button-type="danger"
-              @confirm="handleDelete(row)"
-            >
-              <template #reference>
-                <el-button v-if="userStore.canWrite" link type="danger">删除</el-button>
-              </template>
-            </el-popconfirm>
           </template>
         </el-table-column>
         <template #empty>
@@ -94,51 +94,37 @@
       />
     </el-card>
 
-    <!-- 详情：legacy 读的是 sourceIconNameList 且对字符串数组做 slice，契约 2.7 统一为 fileNameList -->
-    <el-dialog v-model="detailVisible" title="通知单信息" width="600px">
+    <!-- 详情：展示通知单基本信息 + 各轮发起/回复及附件 -->
+    <el-dialog v-model="detailVisible" title="通知单信息" width="720px">
       <el-descriptions v-if="detail" :column="1" border size="small">
-        <el-descriptions-item label="编号">{{ detail.num || '--' }}</el-descriptions-item>
+        <el-descriptions-item label="编号">{{ detail.serialNo || '--' }}</el-descriptions-item>
         <el-descriptions-item label="标段">{{ detail.tenderName || '--' }}</el-descriptions-item>
-        <el-descriptions-item label="类型">{{ detail.type || '--' }}</el-descriptions-item>
-        <el-descriptions-item label="工程">{{ detail.proTypeName || '--' }}</el-descriptions-item>
-        <el-descriptions-item label="发布时间">{{ detail.gmtCreate || '--' }}</el-descriptions-item>
-        <el-descriptions-item label="描述">{{ detail.content || '--' }}</el-descriptions-item>
-        <el-descriptions-item label="附件">
-          <div v-if="detailFileList.length" class="attachment_list">
+        <el-descriptions-item label="通知事项">{{ detail.title || '--' }}</el-descriptions-item>
+        <el-descriptions-item label="状态">{{ detail.statusName || '--' }}</el-descriptions-item>
+        <el-descriptions-item label="发起人">{{ detail.issuerName || '--' }}</el-descriptions-item>
+        <el-descriptions-item label="最近提交">{{ detail.submitTime || '--' }}</el-descriptions-item>
+      </el-descriptions>
+
+      <div v-if="detail" class="rounds">
+        <div v-for="entry in detail.entries" :key="entry.round" class="round_item">
+          <div class="round_head">
+            <span class="round_tag">{{ entry.round === 1 ? '发起' : '回复' }} · 第 {{ entry.round }} 轮</span>
+            <span class="round_time">{{ entry.submitTime }}</span>
+          </div>
+          <div class="round_content">{{ entry.content }}</div>
+          <div v-if="entry.userName" class="round_meta">提交人：{{ entry.userName }}</div>
+          <div v-if="entry.reviewComment" class="round_meta">审核意见：{{ entry.reviewComment }}（{{ entry.reviewerName || '--' }}）</div>
+          <div v-if="(entry.fileNameList || []).length" class="attachment_list">
             <a
-              v-for="name in detailFileList"
+              v-for="name in entry.fileNameList"
               :key="name"
               class="attachment_link"
               :href="getFileUrl(name)"
               :download="name"
-            >
-              {{ name }}
-            </a>
+              :title="name"
+            >{{ name }}</a>
           </div>
-          <span v-else class="attachment_empty">无附件</span>
-        </el-descriptions-item>
-      </el-descriptions>
-
-      <!-- 图片/视频附件直接内联预览，地址同样来自 /file/download -->
-      <div v-if="detail" class="attachment_media">
-        <template v-for="name in detailFileList" :key="`media-${name}`">
-          <el-image
-            v-if="kindOf(name) === 'image'"
-            class="media_thumb"
-            fit="cover"
-            :src="getFileUrl(name)"
-            :preview-src-list="imagePreviewList"
-            :initial-index="imagePreviewList.indexOf(name)"
-            preview-teleported
-          />
-          <video
-            v-else-if="kindOf(name) === 'video'"
-            class="media_video"
-            controls
-            preload="metadata"
-            :src="getFileUrl(name)"
-          />
-        </template>
+        </div>
       </div>
 
       <template #footer>
@@ -149,73 +135,49 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
-import { useUserStore } from '@/store/user';
+import { onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { RefreshLeft, Search } from '@element-plus/icons-vue';
-import { ElMessage } from 'element-plus';
-import { deleteNotice, getAllNoticeType, listNotice } from '@/api/notice';
+import { getAdminNoticeDetail, listAdminNotice } from '@/api/adminNotice';
 import { getFileUrl } from '@/api/file';
 import { loadTenders, projectIdOf } from '@/utils/scope';
 
-/** 类型下拉里"全部"这一项的显示文案，查询时转成空串（不落库、不发给后端） */
-const userStore = useUserStore();
-const ALL_LABEL = '全部';
-const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg'];
-const VIDEO_EXT = ['mp4', 'webm', 'ogg', 'mov', 'm4v'];
-
 const route = useRoute();
+
+const STATUS_OPTIONS = [
+  { label: '全部', value: '' },
+  { label: '待回复', value: 'pending' },
+  { label: '待审核', value: 'replied' },
+  { label: '已通过', value: 'approved' },
+  { label: '已驳回', value: 'rejected' },
+];
+const statusOptions = STATUS_OPTIONS;
 
 const loading = ref(false);
 const tenderLoading = ref(false);
 const tableData = ref([]);
 const total = ref(0);
 const tenders = ref([]);
-const typeList = ref([]);
 const detailVisible = ref(false);
 const detail = ref(null);
 
 const filters = reactive({
   tenderId: '',
-  type: '',
+  status: '',
 });
 const page = reactive({
   pageNum: 1,
   pageSize: 20,
 });
 
-const typeOptions = computed(() => [ALL_LABEL, ...typeList.value]);
-const detailFileList = computed(() => (detail.value && detail.value.fileNameList) || []);
-const imagePreviewList = computed(() => detailFileList.value.filter((name) => kindOf(name) === 'image'));
-
-function optionValue (label) {
-  return label === ALL_LABEL ? '' : label;
-}
-
-function extOf (fileName) {
-  const idx = (fileName || '').lastIndexOf('.');
-  return idx === -1 ? '' : fileName.slice(idx + 1).toLowerCase();
-}
-
-function kindOf (fileName) {
-  const ext = extOf(fileName);
-  if (IMAGE_EXT.includes(ext)) return 'image';
-  if (VIDEO_EXT.includes(ext)) return 'video';
-  return 'file';
-}
-
-function attachmentCount (row) {
-  return ((row && row.fileNameList) || []).length;
-}
-
-/** GET /api/notice/getAllNoticeType，"全部"由前端前置（契约 2.7） */
-async function getTypeList () {
-  try {
-    const res = await getAllNoticeType();
-    typeList.value = (res && res.data) || [];
-  } catch (e) {
-    typeList.value = [];
-  }
+function statusTagType (status) {
+  const map = {
+    pending: 'warning',
+    replied: 'primary',
+    approved: 'success',
+    rejected: 'danger',
+  };
+  return map[status] || 'info';
 }
 
 /** 加载当前账号可见的全部标段 */
@@ -233,12 +195,12 @@ async function fetchTenderList () {
 async function getList () {
   loading.value = true;
   try {
-    const res = await listNotice({
+    const res = await listAdminNotice({
       pageNum: page.pageNum,
       pageSize: page.pageSize,
       projectId: projectIdOf(filters.tenderId, tenders.value),
       tenderId: filters.tenderId,
-      type: filters.type,
+      status: filters.status,
     });
     const data = (res && res.data) || {};
     tableData.value = data.dataList || [];
@@ -263,31 +225,24 @@ function handleSizeChange () {
 
 function handleReset () {
   filters.tenderId = '';
-  filters.type = '';
+  filters.status = '';
   page.pageNum = 1;
   fetchTenderList();
   getList();
 }
 
-function openDetail (row) {
-  detail.value = row;
+async function openDetail (row) {
+  detail.value = null;
   detailVisible.value = true;
-}
-
-async function handleDelete (row) {
   try {
-    await deleteNotice({ id: row.id });
-    ElMessage.success('删除成功');
-    // 删掉当前页最后一条时往前翻一页，避免停在空页
-    if (tableData.value.length === 1 && page.pageNum > 1) page.pageNum -= 1;
-    getList();
+    const res = await getAdminNoticeDetail(row.id);
+    detail.value = (res && res.data) || null;
   } catch (e) {
-    // 失败信封已由 request.js 统一 ElMessage，这里不重复提示
+    detailVisible.value = false;
   }
 }
 
 onMounted(() => {
-  getTypeList();
   fetchTenderList();
   getList();
 });
@@ -333,39 +288,61 @@ onMounted(() => {
 
 .attachment_list {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
 }
 
 .attachment_link {
   color: var(--cyan);
-  word-break: break-all;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.attachment_empty {
+.rounds {
+  margin-top: 16px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.round_item {
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel2);
+}
+
+.round_head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.round_tag {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cyan);
+}
+
+.round_time {
+  font-size: 12px;
   color: var(--dim);
 }
 
-.attachment_media {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
+.round_content {
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
 }
 
-.media_thumb {
-  width: 96px;
-  height: 96px;
-  border: 1px solid var(--line2);
-  border-radius: 6px;
-}
-
-.media_video {
-  width: 220px;
-  max-height: 140px;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 6px;
+.round_meta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--dim);
 }
 </style>
