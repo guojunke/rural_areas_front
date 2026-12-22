@@ -3,7 +3,7 @@
  */
 import request from '@/utils/request';
 
-/** GET /api/tender/getTendersList  params: {projectId?}  ->  [{id, tenderName, projectId, company, leader, phone, standards, title, projectTypeList}] */
+/** GET /api/tender/getTendersList  params: {projectId?}  ->  [{id, tenderName, projectId, category, company, creditCode, companyNature, registeredAddress, unitLeader, unitLeaderPhone, leader, phone, standards, title, description, projectTypeList}] */
 export function getTendersList (params) {
   return request({
     url: '/tender/getTendersList',
@@ -12,7 +12,7 @@ export function getTendersList (params) {
   });
 }
 
-/** POST /api/tender/add  data: {tenderName, projectId, company, leader, phone} */
+/** POST /api/tender/add  data: {tenderName, projectId, category, company, creditCode, companyNature, registeredAddress, unitLeader, unitLeaderPhone, leader, phone} */
 export function addTender (data) {
   return request({
     url: '/tender/add',
@@ -21,7 +21,7 @@ export function addTender (data) {
   });
 }
 
-/** POST /api/tender/update  data: {id, tenderName, projectId, company, leader, phone} */
+/** POST /api/tender/update  data: {id, tenderName, projectId, category, company, creditCode, companyNature, registeredAddress, unitLeader, unitLeaderPhone, leader, phone} */
 export function updateTender (data) {
   return request({
     url: '/tender/update',

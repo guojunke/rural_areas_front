@@ -32,102 +32,133 @@
         </div>
       </div>
 
-      <div v-loading="treeLoading" class="eng-num_table">
-        <div class="eng-num_row eng-num_row_head">
-          <span class="eng-num_col eng-num_col_name">名称</span>
-          <span class="eng-num_col eng-num_col_type">类型</span>
-          <span class="eng-num_col">规格/桥宽</span>
-          <span class="eng-num_col">工程量/桥长</span>
-          <span class="eng-num_col">综合单价</span>
-          <span class="eng-num_col eng-num_col_desc">描述</span>
-          <span class="eng-num_col">中标单位</span>
-          <span class="eng-num_col">项目经理</span>
-          <span class="eng-num_col eng-num_col_phone">项目经理电话</span>
-          <span class="eng-num_col eng-num_col_coord">经纬度</span>
-          <span class="eng-num_col eng-num_col_report">复验报告</span>
-          <span class="eng-num_col eng-num_col_action">操作</span>
-        </div>
-
-        <el-empty v-if="!treeLoading && !tenderTree.length" description="暂无标段数据" />
-
-        <div v-for="tender in tenderTree" :key="`tender-${tender.id}`" class="eng-num_sub">
-          <div class="eng-num_row eng-num_row_tender">
-            <span class="eng-num_col eng-num_col_name">
-              <el-icon
-                v-if="hasChildren(tender)"
-                class="eng-num_arrow"
-                :class="{ 'is-expanded': isExpanded('t', tender.id) }"
-                @click="toggle('t', tender.id)"
+      <el-table
+        v-loading="treeLoading"
+        class="eng-num_table"
+        :data="tenderTree"
+        :row-key="rowKeyOf"
+        :expand-row-keys="expandedRowKeys"
+        border
+        stripe
+        table-layout="auto"
+        @expand-change="handleExpandChange"
+      >
+        <el-table-column type="expand" width="44">
+          <template #default="{ row }">
+            <div class="eng-num_expand">
+              <el-table
+                v-if="(row.projectTypeList || []).length"
+                class="eng-num_subtable"
+                :data="row.projectTypeList"
+                border
+                size="small"
+                table-layout="auto"
               >
-                <ArrowRight />
-              </el-icon>
-              <el-icon v-else class="eng-num_arrow eng-num_arrow_placeholder"><ArrowRight /></el-icon>
-              <span class="eng-num_level eng-num_level_tender">标段</span>
-              <span class="eng-num_name" :title="tender.tenderName" @click="toggle('t', tender.id)">
-                {{ tender.tenderName }}
-              </span>
-              <span class="eng-num_count">{{ countOf(tender.projectTypeList) }} 项工程量</span>
-            </span>
-            <span class="eng-num_col eng-num_col_type">—</span>
-            <span class="eng-num_col" :title="tender.standards">{{ dash(tender.standards) }}</span>
-            <span class="eng-num_col">—</span>
-            <span class="eng-num_col">—</span>
-            <span class="eng-num_col eng-num_col_desc" :title="tender.description || tender.title">{{ dash(tender.description || tender.title) }}</span>
-            <span class="eng-num_col" :title="tender.company">{{ dash(tender.company) }}</span>
-            <span class="eng-num_col" :title="tender.leader">{{ dash(tender.leader) }}</span>
-            <span class="eng-num_col eng-num_col_phone" :title="tender.phone">{{ dash(tender.phone) }}</span>
-            <span class="eng-num_col eng-num_col_coord">—</span>
-            <span class="eng-num_col eng-num_col_report">—</span>
-            <span class="eng-num_col eng-num_col_action">
-              <el-button v-if="userStore.canWrite" size="small" type="primary" @click="openTypeDialog(tender)">添加工程量</el-button>
-              <el-button v-if="userStore.canWrite" size="small" type="success" @click="openTenderDialog(tender)">编辑</el-button>
-              <el-button v-if="userStore.canWrite" size="small" type="danger" @click="openDeleteDialog('tender', tender)">删除</el-button>
-            </span>
-          </div>
-
-          <template v-if="isExpanded('t', tender.id)">
-            <div
-              v-for="record in tender.projectTypeList || []"
-              :key="`type-${record.id}`"
-              class="eng-num_row eng-num_row_type"
-            >
-              <span class="eng-num_col eng-num_col_name eng-num_col_name_type">
-                <span class="eng-num_level eng-num_level_type">工程量</span>
-                <span class="eng-num_name" :title="record.name">{{ record.name }}</span>
-              </span>
-              <span class="eng-num_col eng-num_col_type">{{ record.typeName || record.type || '—' }}</span>
-              <span class="eng-num_col" :title="record.standards">{{ dash(record.standards) }}</span>
-              <span class="eng-num_col" :title="record.quantity">{{ dash(record.quantity) }}</span>
-              <span class="eng-num_col">{{ record.contractPrice === null || record.contractPrice === undefined || record.contractPrice === '' ? '—' : `${record.contractPrice} 元` }}</span>
-              <span class="eng-num_col eng-num_col_desc" :title="record.description">{{ dash(record.description) }}</span>
-              <span class="eng-num_col">—</span>
-              <span class="eng-num_col">—</span>
-              <span class="eng-num_col eng-num_col_phone">—</span>
-              <span class="eng-num_col eng-num_col_coord" :title="coordText(record)">{{ coordText(record) }}</span>
-              <span class="eng-num_col eng-num_col_report">
-                <template v-if="reportNames(record).length">
-                  <el-link
-                    v-for="(name, reportIndex) in reportNames(record)"
-                    :key="`report-${record.id}-${reportIndex}`"
-                    :href="getFileUrl(name)"
-                    target="_blank"
-                    type="primary"
-                    class="eng-num_report_link"
-                    :title="name"
-                  >
-                    {{ reportNames(record).length > 1 ? `${reportIndex + 1}. ` : '' }}{{ name }}
-                  </el-link>
-                </template>
-                <template v-else>—</template>
-              </span>
-              <span class="eng-num_col eng-num_col_action">
-                <el-button v-if="userStore.canWrite" size="small" type="success" @click="openTypeDialog(tender, record)">编辑</el-button>
-                <el-button v-if="userStore.canWrite" size="small" type="danger" @click="openDeleteDialog('projectType', record, tender)">删除</el-button>
-              </span>
+                <el-table-column label="工程量名称" min-width="190">
+                  <template #default="{ row: record }">
+                    <span class="eng-num_type-cell">
+                      <span class="eng-num_level eng-num_level_type">工程量</span>
+                      <span class="eng-num_name" :title="record.name">{{ record.name }}</span>
+                    </span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="类型" min-width="86" align="center">
+                  <template #default="{ row: record }">{{ record.typeName || record.type || '—' }}</template>
+                </el-table-column>
+                <el-table-column label="规格/桥宽" min-width="100" align="center" show-overflow-tooltip>
+                  <template #default="{ row: record }">{{ dash(record.standards) }}</template>
+                </el-table-column>
+                <el-table-column label="工程量/桥长" min-width="100" align="center" show-overflow-tooltip>
+                  <template #default="{ row: record }">{{ dash(record.quantity) }}</template>
+                </el-table-column>
+                <el-table-column label="综合单价" min-width="110" align="center">
+                  <template #default="{ row: record }">
+                    {{ record.contractPrice === null || record.contractPrice === undefined || record.contractPrice === '' ? '—' : `${record.contractPrice} 元` }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="描述" min-width="160" show-overflow-tooltip>
+                  <template #default="{ row: record }">{{ dash(record.description) }}</template>
+                </el-table-column>
+                <el-table-column label="经纬度" min-width="140" show-overflow-tooltip>
+                  <template #default="{ row: record }">{{ coordText(record) }}</template>
+                </el-table-column>
+                <el-table-column label="复验报告" min-width="200">
+                  <template #default="{ row: record }">
+                    <div v-if="reportNames(record).length" class="eng-num_report_list">
+                      <el-link
+                        v-for="(name, reportIndex) in reportNames(record)"
+                        :key="`report-${record.id}-${reportIndex}`"
+                        :href="getFileUrl(name)"
+                        target="_blank"
+                        type="primary"
+                        class="eng-num_report_link"
+                        :title="name"
+                      >
+                        {{ reportNames(record).length > 1 ? `${reportIndex + 1}. ` : '' }}{{ name }}
+                      </el-link>
+                    </div>
+                    <span v-else>—</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="156" align="center">
+                  <template #default="{ row: record }">
+                    <el-button v-if="userStore.canWrite" size="small" type="success" @click="openTypeDialog(row, record)">编辑</el-button>
+                    <el-button v-if="userStore.canWrite" size="small" type="danger" @click="openDeleteDialog('projectType', record, row)">删除</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <div v-else class="eng-num_expand_empty">暂无工程量，可点击“添加工程量”新增</div>
             </div>
           </template>
-        </div>
-      </div>
+        </el-table-column>
+
+        <el-table-column label="标段类别" min-width="110" align="center" show-overflow-tooltip>
+          <template #default="{ row }">{{ dash(row.category) }}</template>
+        </el-table-column>
+        <el-table-column label="标段编号及名称" min-width="220">
+          <template #default="{ row }">
+            <span class="eng-num_tender-cell">
+              <span class="eng-num_level eng-num_level_tender">标段</span>
+              <span class="eng-num_name" :title="row.tenderName" @click="toggleTender(row)">{{ dash(row.tenderName) }}</span>
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="中标（成交）单位" min-width="180" show-overflow-tooltip>
+          <template #default="{ row }">{{ dash(row.company) }}</template>
+        </el-table-column>
+        <el-table-column label="统一社会信用代码" min-width="170" align="center" show-overflow-tooltip>
+          <template #default="{ row }">{{ dash(row.creditCode) }}</template>
+        </el-table-column>
+        <el-table-column label="单位性质" min-width="120" align="center" show-overflow-tooltip>
+          <template #default="{ row }">{{ dash(row.companyNature) }}</template>
+        </el-table-column>
+        <el-table-column label="单位注册地址" min-width="220" show-overflow-tooltip>
+          <template #default="{ row }">{{ dash(row.registeredAddress) }}</template>
+        </el-table-column>
+        <el-table-column label="单位负责人" min-width="110" align="center" show-overflow-tooltip>
+          <template #default="{ row }">{{ dash(row.unitLeader) }}</template>
+        </el-table-column>
+        <el-table-column label="单位负责人联系方式" min-width="160" align="center" show-overflow-tooltip>
+          <template #default="{ row }">{{ dash(row.unitLeaderPhone) }}</template>
+        </el-table-column>
+        <el-table-column label="项目经理／总监理工程师" min-width="170" align="center" show-overflow-tooltip>
+          <template #default="{ row }">{{ dash(row.leader) }}</template>
+        </el-table-column>
+        <el-table-column label="项目经理／总监理工程师联系方式" min-width="210" align="center" show-overflow-tooltip>
+          <template #default="{ row }">{{ dash(row.phone) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="250" align="center">
+          <template #default="{ row }">
+            <el-button v-if="userStore.canWrite" size="small" type="primary" @click="openTypeDialog(row)">添加工程量</el-button>
+            <el-button v-if="userStore.canWrite" size="small" type="success" @click="openTenderDialog(row)">编辑</el-button>
+            <el-button v-if="userStore.canWrite" size="small" type="danger" @click="openDeleteDialog('tender', row)">删除</el-button>
+          </template>
+        </el-table-column>
+
+        <template #empty>
+          <el-empty :image-size="60" description="暂无标段数据" />
+        </template>
+      </el-table>
     </el-card>
 
     <tender-dialog
@@ -149,7 +180,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { ArrowRight, Plus } from '@element-plus/icons-vue';
+import { Plus } from '@element-plus/icons-vue';
 import { getBackendProjectIndex, getProjectList } from '@/api/project';
 import { getTendersList } from '@/api/tender';
 import { getProjectTypeByTenderId } from '@/api/projectType';
@@ -172,7 +203,7 @@ const treeLoading = ref(false);
 const tenderOptionsLoading = ref(false);
 const fallbackProjectId = ref(null);
 
-/** 展开状态按标段 id 记录，刷新数据不会错位 */
+/** 展开状态存标段 id 字符串，与 el-table 的 expand-row-keys 对应，刷新数据不会错位 */
 const expanded = ref(new Set());
 
 const tenderDialogVisible = ref(false);
@@ -189,6 +220,11 @@ const summary = computed(() => ({
   tenders: tenderTree.value.length,
   types: tenderTree.value.reduce((total, tender) => total + (tender.projectTypeList || []).length, 0),
 }));
+const expandedRowKeys = computed(() => [...expanded.value]);
+
+function rowKeyOf (row) {
+  return String(row.id);
+}
 
 function dash (value) {
   return value === null || value === undefined || value === '' ? '—' : value;
@@ -206,26 +242,24 @@ function coordText (row) {
   return `${lng || '—'}, ${lat || '—'}`;
 }
 
-function countOf (list) {
-  return (list || []).length;
-}
-
-function hasChildren (node) {
-  return (node.projectTypeList || []).length > 0;
-}
-
 function expandKey (tenderId) {
-  return `t:${tenderId}`;
+  return String(tenderId);
 }
 
-function isExpanded (kind, id) {
-  return expanded.value.has(expandKey(id));
-}
-
-function toggle (kind, id) {
-  const key = expandKey(id);
+function toggleTender (row) {
+  const key = expandKey(row.id);
   if (expanded.value.has(key)) expanded.value.delete(key);
   else expanded.value.add(key);
+}
+
+/** el-table 点击展开箭头时同步外部展开集合，保证“展开全部/收起全部”与手动点击一致 */
+function handleExpandChange (row, expandedRows) {
+  const key = expandKey(row.id);
+  const opened = Array.isArray(expandedRows) && expandedRows.some((item) => String(item.id) === String(row.id));
+  const next = new Set(expanded.value);
+  if (opened) next.add(key);
+  else next.delete(key);
+  expanded.value = next;
 }
 
 function expandAll (open) {
@@ -379,8 +413,6 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-$grid-columns: minmax(240px, 1.5fr) 72px 100px 90px 104px minmax(150px, 1.1fr) 130px 90px 118px 140px 190px 210px;
-
 .eng-num_header {
   display: flex;
   align-items: baseline;
@@ -434,96 +466,69 @@ $grid-columns: minmax(240px, 1.5fr) 72px 100px 90px 104px minmax(150px, 1.1fr) 1
 }
 
 .eng-num_table {
-  overflow-x: auto;
+  width: 100%;
   min-height: 240px;
-  border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: var(--shadow);
-}
-
-.eng-num_row {
-  display: grid;
-  grid-template-columns: $grid-columns;
-  align-items: center;
-  min-width: 1370px;
-  border-bottom: 1px solid var(--line);
-
-  &.eng-num_row_head {
-    font-weight: 600;
-    color: var(--text);
-    background: var(--panel2);
-    letter-spacing: 0.3px;
-  }
-
-  &.eng-num_row_project {
-    background: var(--panel3);
-  }
-
-  &:hover:not(.eng-num_row_head) {
-    background: var(--panel3);
-  }
-}
-
-/* 只做视觉分组：容器上加 padding/border 会让内层 grid 变窄，列就与表头错位了 */
-.eng-num_sub {
-  .eng-num_row_tender {
-    background: color-mix(in srgb, var(--amber) 6%, var(--panel));
-  }
-
-  .eng-num_row_type {
-    background: var(--panel2);
-  }
-}
-
-.eng-num_col {
-  padding: 8px 6px;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  border-right: 1px solid var(--line);
+}
 
-  &:last-child {
-    border-right: none;
+.eng-num_expand {
+  padding: 8px 12px 8px 32px;
+  background: var(--panel2);
+
+  &_empty {
+    padding: 12px;
+    font-size: 13px;
+    color: var(--dim);
+    text-align: center;
   }
 }
 
-.eng-num_col_name {
+.eng-num_subtable {
+  width: 100%;
+}
+
+.eng-num_tender-cell,
+.eng-num_type-cell {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
 
-  /* 缩进只加在名称单元格里：外层容器加 padding 会让子级 grid 变窄、列对不齐 */
+.eng-num_name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.eng-num_level {
+  flex: none;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 18px;
+  font-family: var(--mono);
+  border-radius: 4px;
+
   &_tender {
-    padding-left: 0;
+    color: var(--amber);
+    background: color-mix(in srgb, var(--amber) 12%, var(--panel));
   }
 
   &_type {
-    padding-left: 28px;
+    color: var(--green);
+    background: color-mix(in srgb, var(--green) 12%, var(--panel));
   }
 }
 
-.eng-num_col_desc {
-  min-width: 120px;
-}
-
-.eng-num_col_phone {
-  min-width: 100px;
-}
-
-.eng-num_col_coord {
-  font-family: var(--mono);
-  font-size: 12px;
-}
-
-.eng-num_col_report {
+.eng-num_report_list {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
 }
 
 /* 每个附件独占一行，超长名称单行省略号；完整名称由 el-link 的 title 在 hover 时显示 */
@@ -544,71 +549,5 @@ $grid-columns: minmax(240px, 1.5fr) 72px 100px 90px 104px minmax(150px, 1.1fr) 1
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-}
-
-.eng-num_col_action {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-
-  :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-}
-
-.eng-num_arrow {
-  flex: none;
-  font-size: 14px;
-  color: var(--dim);
-  cursor: pointer;
-  transition: transform 0.2s ease;
-
-  &.is-expanded {
-    transform: rotate(90deg);
-  }
-
-  &_placeholder {
-    opacity: 0;
-    pointer-events: none;
-  }
-}
-
-.eng-num_level {
-  flex: none;
-  padding: 0 6px;
-  font-size: 12px;
-  line-height: 18px;
-  font-family: var(--mono);
-  border-radius: 4px;
-
-  &_project {
-    color: var(--cyan);
-    background: color-mix(in srgb, var(--cyan) 12%, var(--panel));
-  }
-
-  &_tender {
-    color: var(--amber);
-    background: color-mix(in srgb, var(--amber) 12%, var(--panel));
-  }
-
-  &_type {
-    color: var(--green);
-    background: color-mix(in srgb, var(--green) 12%, var(--panel));
-  }
-}
-
-.eng-num_name {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-
-.eng-num_count {
-  flex: none;
-  font-size: 12px;
-  font-family: var(--mono);
-  color: var(--dim);
 }
 </style>
