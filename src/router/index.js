@@ -43,8 +43,16 @@ const routes = [
   },
 ];
 
+/**
+ * 路由基路径：构建产物资源基准为 /admin/。
+ * 通过 https://域名/admin/ 访问时走 /admin/；通过 8082 端口根路径直连时走 /。
+ */
+const routerBase = window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/')
+  ? '/admin/'
+  : '/';
+
 const router = createRouter({
-  history: createWebHistory(),
+  history: createWebHistory(routerBase),
   routes,
 });
 

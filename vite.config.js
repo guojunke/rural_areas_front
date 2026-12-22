@@ -2,13 +2,18 @@ import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import vue from '@vitejs/plugin-vue';
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   // 第三个参数为空字符串时，loadEnv 会读取所有变量（含非 VITE_ 前缀），
   // 这里用于读取仅作用于开发代理的 VITE_PROXY_TARGET。
   const env = loadEnv(mode, process.cwd(), '');
   const proxyTarget = env.VITE_PROXY_TARGET || 'http://127.0.0.1:8080';
 
   return {
+    // 生产环境统一按 /admin/ 子路径构建：本页资源与动态 chunk 都从 /admin/assets 加载，
+    // 避免依赖 nginx sub_filter 改写压缩后的 Vite 预加载辅助函数（变量名随打包变化会失效）。
+    // 8082 端口直连时由 nginx 将 /admin/ 重写回站点根目录，同样可用。
+    base: command === 'build' ? '/admin/' : '/',
+
     plugins: [vue()],
     resolve: {
       alias: {
