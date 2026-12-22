@@ -69,6 +69,14 @@ export const menuRoutes = [
     component: () => import('@/views/PolicyDocument/index.vue'),
   },
   {
+    path: '/FundPayment',
+    name: 'FundPayment',
+    title: '资金拨付',
+    icon: 'Money',
+    group: '业务管理',
+    component: () => import('@/views/FundPayment/index.vue'),
+  },
+  {
     path: '/UserManage',
     name: 'UserManage',
     title: '用户管理',
