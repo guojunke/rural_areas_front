@@ -77,6 +77,14 @@ export const menuRoutes = [
     component: () => import('@/views/FundPayment/index.vue'),
   },
   {
+    path: '/MeetingMinutes',
+    name: 'MeetingMinutes',
+    title: '会议纪要',
+    icon: 'Notebook',
+    group: '业务管理',
+    component: () => import('@/views/MeetingMinutes/index.vue'),
+  },
+  {
     path: '/UserManage',
     name: 'UserManage',
     title: '用户管理',

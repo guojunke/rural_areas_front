@@ -13,7 +13,9 @@ function filePrefix () {
   if (/^https?:\/\//i.test(API_BASE)) {
     return `${new URL(API_BASE).origin}/file`;
   }
-  return '/file';
+  // '/api' -> '/file'；子路径部署 '/prod/api' -> '/prod/file'
+  const prefix = API_BASE.replace(/\/+$/, '').replace(/\/api$/, '');
+  return `${prefix}/file`;
 }
 
 /**

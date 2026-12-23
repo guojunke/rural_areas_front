@@ -45,6 +45,7 @@ import {
   Folder,
   Grid,
   Money,
+  Notebook,
   Odometer,
   TrendCharts,
   Upload,
@@ -80,6 +81,7 @@ const iconMap = {
   Folder,
   Document,
   Money,
+  Notebook,
   User,
 };
 </script>

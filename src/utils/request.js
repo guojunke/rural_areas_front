@@ -48,13 +48,13 @@ let redirecting = false;
 async function handleUnauthorized (message) {
   window.sessionStorage.clear();
   ElMessage.error(message || '登录状态已失效，请重新登录');
-  if (redirecting || window.location.pathname === '/login') return;
+  if (redirecting || window.location.pathname.endsWith('/login')) return;
   redirecting = true;
   try {
     const { default: router } = await import('@/router');
     await router.replace('/login');
   } catch (e) {
-    window.location.href = '/login';
+    window.location.href = `${import.meta.env.BASE_URL}login`;
   } finally {
     redirecting = false;
   }
