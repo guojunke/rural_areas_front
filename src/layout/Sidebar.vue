@@ -47,6 +47,7 @@ import {
   Money,
   Notebook,
   Odometer,
+  Printer,
   TrendCharts,
   Upload,
   User,
@@ -82,6 +83,7 @@ const iconMap = {
   Document,
   Money,
   Notebook,
+  Printer,
   User,
 };
 </script>
