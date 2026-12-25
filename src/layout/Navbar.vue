@@ -96,7 +96,7 @@ const iconMap = {
 const matches = computed(() => {
   const key = keyword.value.trim().toLowerCase();
   if (!key) return [];
-  return menuRoutes.filter((item) => item.title.toLowerCase().includes(key)).slice(0, 6);
+  return menuRoutes.filter((item) => !item.hidden && item.title.toLowerCase().includes(key)).slice(0, 6);
 });
 
 const avatarText = computed(() => {

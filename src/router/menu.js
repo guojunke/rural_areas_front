@@ -34,6 +34,7 @@ export const menuRoutes = [
     title: '上传定位图片',
     icon: 'Upload',
     group: '业务管理',
+    hidden: true, // 暂时隐藏入口，后续恢复时去掉该字段即可
     component: () => import('@/views/UploadLocalImg/index.vue'),
   },
   {
@@ -114,6 +115,7 @@ export const menuRoutes = [
 export function groupedRoutes () {
   const groups = new Map();
   menuRoutes.forEach((item) => {
+    if (item.hidden) return;
     const key = item.group || '业务管理';
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(item);
