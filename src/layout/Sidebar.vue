@@ -42,6 +42,7 @@ import { useRoute, useRouter } from 'vue-router';
 import {
   Bell,
   Document,
+  Flag,
   Folder,
   Grid,
   Money,
@@ -84,6 +85,7 @@ const iconMap = {
   Money,
   Notebook,
   Printer,
+  Flag,
   User,
 };
 </script>

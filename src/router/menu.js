@@ -93,6 +93,14 @@ export const menuRoutes = [
     component: () => import('@/views/MeetingMinutes/index.vue'),
   },
   {
+    path: '/Milestone',
+    name: 'Milestone',
+    title: '里程碑管理',
+    icon: 'Flag',
+    group: '业务管理',
+    component: () => import('@/views/Milestone/index.vue'),
+  },
+  {
     path: '/UserManage',
     name: 'UserManage',
     title: '用户管理',
